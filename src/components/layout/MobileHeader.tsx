@@ -8,9 +8,10 @@ import { hasMobileNav, mobileMenu, mobileQuickLinks } from "@/lib/navigation";
 import { REGISTRATION_PHONE, SUPPORT_PHONE } from "@/lib/contact";
 import type { SiteInfo } from "@/lib/site";
 import { useMember } from "./MemberContext";
-import { useMobileMenu } from "./MobileMenuContext";
+import MobileIcon from "./MobileIcons";
 
 const MOBILE_IMG = "/resources/images/mobile";
+import { useMobileMenu } from "./MobileMenuContext";
 
 /** 모바일 헤더 + 햄버거 사이드바 (데스크톱에서는 CSS 로 숨김) */
 /** info: 관리자 「기본정보 관리」 — 옆 메뉴 아래 문의 번호 (없으면 코드 값). 옆 메뉴 목록은 아이콘이 붙은 모바일 전용 구성이라 코드 그대로 */
@@ -30,13 +31,10 @@ export default function MobileHeader({ info }: { info: SiteInfo | null }) {
           <button
             type="button"
             className="mobile-menu-toggle"
+            aria-label="메뉴"
             onClick={open}
           >
-            <img
-              src={`${MOBILE_IMG}/mobile-hambuger-btn.png`}
-              alt="메뉴"
-              className="mobile-menu-toggle-img"
-            />
+            <MobileIcon name="menu" className="mobile-menu-toggle-icon" />
           </button>
           <Link href="/" className="mobile-logo">
             <img
@@ -118,25 +116,15 @@ export default function MobileHeader({ info }: { info: SiteInfo | null }) {
               </>
             )}
           </div>
-          <button type="button" className="mobile-sidebar-close" onClick={close}>
-            <img
-              src={`${MOBILE_IMG}/mobile-close-btn.png`}
-              alt="닫기"
-              className="mobile-sidebar-close-img"
-            />
+          <button type="button" className="mobile-sidebar-close" aria-label="닫기" onClick={close}>
+            <MobileIcon name="close" className="mobile-sidebar-close-icon" />
           </button>
         </div>
 
         <div className="mobile-sidebar-quick">
           {mobileQuickLinks.map((link) => (
             <Link key={link.label} href={link.href} className="mobile-sidebar-quick-item">
-              <div className="mobile-sidebar-quick-icon">
-                <img
-                  src={`${MOBILE_IMG}/${link.icon}`}
-                  alt={link.label}
-                  className="mobile-sidebar-quick-icon-img"
-                />
-              </div>
+              <MobileIcon name={link.icon} className="mobile-sidebar-quick-icon" />
               <span className="mobile-sidebar-quick-item-text">{link.label}</span>
             </Link>
           ))}
@@ -145,13 +133,7 @@ export default function MobileHeader({ info }: { info: SiteInfo | null }) {
         <nav className="mobile-sidebar-nav">
           {mobileMenu.map((item) => {
             const icon = (
-              <span className="mobile-sidebar-nav-icon">
-                <img
-                  src={`${MOBILE_IMG}/${item.icon}`}
-                  alt=""
-                  className="mobile-sidebar-nav-icon-img"
-                />
-              </span>
+              <MobileIcon name={item.icon} className="mobile-sidebar-nav-icon" />
             );
 
             if (!item.children) {
@@ -176,13 +158,7 @@ export default function MobileHeader({ info }: { info: SiteInfo | null }) {
                     {icon}
                     <span>{item.label}</span>
                   </div>
-                  <span className="mobile-sidebar-nav-arrow">
-                    <img
-                      src={`${MOBILE_IMG}/arrow-up.png`}
-                      alt=""
-                      className="mobile-sidebar-nav-arrow-img"
-                    />
-                  </span>
+                  <MobileIcon name="chevronDown" className="mobile-sidebar-nav-arrow" />
                 </div>
                 <div className={`mobile-sidebar-nav-submenu${isExpanded ? " active" : ""}`}>
                   {item.children.map((child) => (
@@ -201,10 +177,14 @@ export default function MobileHeader({ info }: { info: SiteInfo | null }) {
         </nav>
 
         <div className="mobile-sidebar-footer">
-          <div className="mobile-sidebar-contact">
-            <div>수강신청 문의 : {info?.enrollPhone ?? REGISTRATION_PHONE}</div>
-            <div>학습지원 문의 : {info?.supportPhone ?? SUPPORT_PHONE}</div>
-          </div>
+          {/* 전화 문의: 목록 맨 끝 회색 판 (예전엔 파란 상자가 목록을 덮었다) — 누르면 바로 전화 */}
+          <p className="mobile-sidebar-contact-title">전화 문의</p>
+          <a href={`tel:${info?.enrollPhone ?? REGISTRATION_PHONE}`} className="mobile-sidebar-contact">
+            수강신청 <b>{info?.enrollPhone ?? REGISTRATION_PHONE}</b>
+          </a>
+          <a href={`tel:${info?.supportPhone ?? SUPPORT_PHONE}`} className="mobile-sidebar-contact">
+            학습지원 <b>{info?.supportPhone ?? SUPPORT_PHONE}</b>
+          </a>
         </div>
       </div>
     </>

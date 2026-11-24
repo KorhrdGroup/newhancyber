@@ -614,12 +614,6 @@
     min-width: 24px;
   }
 
-  .mobile-menu-toggle-img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-  }
-
   .mobile-login-btn {
     font-size: 18px;
   }
