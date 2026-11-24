@@ -3921,3 +3921,35 @@ button.mobile-login-btn {
   padding: 0;
   background: none;
 }
+
+/* 휴대폰 페이지 제목: 예전 파란 띠 → 흰 바탕 큰 제목 (2026-11-24, 마이페이지·FAQ 제목과 같은 모양).
+   띠마다 고정 헤더(70px)를 비키는 위 여백은 각자 CSS 그대로 두고, 바탕·글자·정렬만 바꾼다 */
+@media (max-width: 480px) {
+  .mobile-notice-banner.mobile-only,
+  .mobile-notice-detail-banner.mobile-only,
+  .mobile-schedule-banner.mobile-only,
+  .mobile-cart-banner.mobile-only,
+  .mobile-register-banner.mobile-only,
+  .mobile-legal-banner.mobile-only,
+  .mobile-about-banner.mobile-only {
+    justify-content: flex-start;
+    padding-right: var(--space-16);
+    padding-bottom: 0;
+    padding-left: var(--space-16);
+    background-color: var(--color-bg-default);
+    text-align: left;
+  }
+
+  .mobile-notice-banner.mobile-only > span,
+  .mobile-notice-detail-banner.mobile-only > span,
+  .mobile-schedule-banner.mobile-only > span,
+  .mobile-cart-banner.mobile-only > span,
+  .mobile-register-banner.mobile-only > span,
+  .mobile-legal-banner.mobile-only > span,
+  .mobile-about-banner.mobile-only > span {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--color-text-strong);
+  }
+}
