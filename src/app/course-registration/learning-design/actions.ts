@@ -1,7 +1,10 @@
 "use server";
 
 import { isDbConfigured } from "@/lib/db/client";
-import { createStudyPlan, STUDY_PLAN_REPEAT_MINUTES } from "@/lib/db/studyPlans";
+import { headers } from "next/headers";
+import { APPLY_WINDOW_MINUTES } from "@/lib/db/applyGuard";
+import { createStudyPlan } from "@/lib/db/studyPlans";
+import { isValidIp, trustedIp } from "@/lib/ip";
 import { getCurrentMember } from "@/lib/memberAuth";
 
 export interface StudyPlanResult {
@@ -71,9 +74,14 @@ export async function applyStudyPlan(formData: FormData): Promise<StudyPlanResul
   }
 
   try {
-    const created = await createStudyPlan({ name, phone, memberId, content });
-    if (!created) {
-      return fail(`이 번호로 방금 신청한 내역이 있어요. 담당자가 확인 중이니 ${STUDY_PLAN_REPEAT_MINUTES}분 뒤에 다시 신청해 주세요.`);
+    // 신청 IP(DB 029) — 관리자와 같은 모양. 없으면(개발 서버 등) null 로 넣고 IP 한도는 보지 않는다
+    // IP 모양이 아니면(Vercel 밖에서 이상한 x-forwarded-for 가 온 경우) 넣지 않는다 — 45자 칸 오류로 신청이 막히지 않게
+    const ip = trustedIp(await headers());
+    const requestIp = ip && isValidIp(ip) ? ip : null;
+    const result = await createStudyPlan({ name, phone, memberId, content, requestIp });
+    if (result === "ip") return fail(`같은 곳에서 짧은 시간에 신청이 많이 들어왔어요. ${APPLY_WINDOW_MINUTES}분쯤 뒤에 다시 신청해 주세요.`);
+    if (result === "phone") {
+      return fail(`이 번호로 방금 신청한 내역이 있어요. 담당자가 확인 중이니 ${APPLY_WINDOW_MINUTES}분 뒤에 다시 신청해 주세요.`);
     }
   } catch (err) {
     console.error("학습설계 신청 저장 실패", errorSummary(err));

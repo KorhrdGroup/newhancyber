@@ -2,7 +2,10 @@
 
 import { consultTimeOptions, interestOptions } from "@/components/home/homeData";
 import { isDbConfigured } from "@/lib/db/client";
-import { CONSULT_REPEAT_MINUTES, createConsultation } from "@/lib/db/consultations";
+import { headers } from "next/headers";
+import { APPLY_WINDOW_MINUTES } from "@/lib/db/applyGuard";
+import { createConsultation } from "@/lib/db/consultations";
+import { isValidIp, trustedIp } from "@/lib/ip";
 import { getCurrentMember } from "@/lib/memberAuth";
 
 /**
@@ -67,7 +70,11 @@ export async function applyConsultation(formData: FormData): Promise<ConsultResu
   }
 
   try {
-    const created = await createConsultation({
+    // 신청 IP(DB 029) — 관리자와 같은 모양. 없으면(개발 서버 등) null 로 넣고 IP 한도는 보지 않는다
+    // IP 모양이 아니면(Vercel 밖에서 이상한 x-forwarded-for 가 온 경우) 넣지 않는다 — 45자 칸 오류로 신청이 막히지 않게
+    const ip = trustedIp(await headers());
+    const requestIp = ip && isValidIp(ip) ? ip : null;
+    const result = await createConsultation({
       source: "간편 무료 학습상담",
       category: CATEGORY_OF[interest.value] ?? "기타",
       courseInterest: interest.label,
@@ -75,8 +82,10 @@ export async function applyConsultation(formData: FormData): Promise<ConsultResu
       phone,
       memberId,
       memo: `상담 희망 시간: ${time.label}`,
+      requestIp,
     });
-    if (!created) return fail(`이 번호로 방금 신청한 내역이 있어요. 담당자가 확인 중이니 ${CONSULT_REPEAT_MINUTES}분 뒤에 다시 신청해 주세요.`);
+    if (result === "phone") return fail(`이 번호로 방금 신청한 내역이 있어요. 담당자가 확인 중이니 ${APPLY_WINDOW_MINUTES}분 뒤에 다시 신청해 주세요.`);
+    if (result === "ip") return fail(`같은 곳에서 짧은 시간에 신청이 많이 들어왔어요. ${APPLY_WINDOW_MINUTES}분쯤 뒤에 다시 신청해 주세요.`);
   } catch (err) {
     console.error("간편 상담 저장 실패", errorSummary(err));
     return fail(NOT_NOW);
