@@ -16,6 +16,9 @@ const tones: Record<string, Tone> = {
   "처리 중": "warning",
   승인: "success",
   반려: "danger",
+  // 각종 예외 신청 (DB 값 그대로 — 신청 · 승인 · 미승인)
+  신청: "warning",
+  미승인: "danger",
 };
 
 export default function StatusBadge({ children }: { children: string }) {

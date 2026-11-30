@@ -13,8 +13,11 @@ export default function FileField({
   accept,
   validate,
   label,
+  name,
 }: {
   id: string;
+  /** 폼으로 보낼 때의 이름 (없으면 보내지 않음 — 예전처럼) */
+  name?: string;
   /** 바깥 라벨이 이 칸을 가리키지 않을 때(첨부 칸 여러 개 등) 읽어 줄 이름 */
   label?: string;
   accept?: string;
@@ -32,6 +35,7 @@ export default function FileField({
           id={id}
           ref={inputRef}
           type="file"
+          name={name}
           className="ds-file-input"
           accept={accept}
           aria-label={label}
