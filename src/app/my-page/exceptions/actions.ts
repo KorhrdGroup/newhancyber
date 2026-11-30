@@ -11,6 +11,7 @@ import {
   EXCEPTION_FILE_EXTENSIONS,
   EXCEPTION_FILE_MAX,
   EXCEPTION_REASON_MAX,
+  exceptionDateRange,
   kindOf,
   PARTNER_ID_MAX,
   type CaseType,
@@ -116,19 +117,24 @@ export async function applyException(formData: FormData): Promise<ExceptionApply
   if (!isYmd(endDate)) return fail("신청 기간 종료일을 골라 주세요.", "end");
   if (startDate > endDate) return fail("신청 기간 종료일이 시작일보다 앞이에요.", "end");
   // 엉뚱한 해를 막는다 — 오늘(한국 날짜) 앞뒤 1년 안. 중복 PC 는 이 기간이 승인 뒤 허용 기간이 된다
-  const today = new Date(Date.now() + 9 * 3600 * 1000);
-  const ymd = (d: Date) => d.toISOString().slice(0, 10);
-  const lo = ymd(new Date(today.getTime() - 366 * 86400 * 1000));
-  const hi = ymd(new Date(today.getTime() + 366 * 86400 * 1000));
-  if (startDate < lo || endDate > hi) return fail("신청 기간은 오늘부터 앞뒤 1년 안에서 골라 주세요.", "start");
+  const { min: lo, max: hi } = exceptionDateRange();
+  if (startDate < lo) return fail("신청 기간은 오늘부터 앞뒤 1년 안에서 골라 주세요.", "start");
+  if (endDate > hi) return fail("신청 기간은 오늘부터 앞뒤 1년 안에서 골라 주세요.", "end");
 
   // 주차 (공결 신청서)
   const weeks =
     type === "absence"
-      ? [...new Set(formData.getAll("week").map(String))].filter((w) => {
-          const n = Number(/^(\d{1,2})주차$/.exec(w)?.[1]);
-          return n >= 1 && n <= EXCEPTION_WEEKS;
-        })
+      ? [
+          // 숫자로 바꿔 겹친 것을 빼고(「01주차」 · 「1주차」) 1~16 만, 다시 「n주차」로
+          ...new Set(
+            formData
+              .getAll("week")
+              .map((w) => Number(/^(\d{1,2})주차$/.exec(String(w))?.[1]))
+              .filter((n) => n >= 1 && n <= EXCEPTION_WEEKS),
+          ),
+        ]
+          .sort((a, b) => a - b)
+          .map((n) => `${n}주차`)
       : [];
   if (type === "absence" && weeks.length === 0) return fail("신청할 주차를 하나 이상 골라 주세요.", "week");
 

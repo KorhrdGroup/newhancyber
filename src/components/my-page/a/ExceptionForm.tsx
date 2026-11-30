@@ -35,7 +35,18 @@ const Req = () => <span className="mp-req">*</span>;
  * 학기는 그 회원이 수강한 학기 한 칸으로 고른다(사용자 결정 11/30 — 옛 연도 · 학기 · 기수 세 칸 대신).
  * 저장은 서버 액션(src/app/my-page/exceptions/actions.ts) → 관리자 「예외처리 관리」. 안내는 화면 안에(alert 쓰지 않음).
  */
-export default function ExceptionForm({ type, classes }: { type: ExceptionType; classes: ExceptionClassOption[] }) {
+export default function ExceptionForm({
+  type,
+  classes,
+  dateMin,
+  dateMax,
+}: {
+  type: ExceptionType;
+  classes: ExceptionClassOption[];
+  /** 고를 수 있는 기간 YYYY-MM-DD — 서버 검사와 같게(오늘 한국 날짜 앞뒤 366일), 페이지가 넘긴다 */
+  dateMin: string;
+  dateMax: string;
+}) {
   const router = useRouter();
   const [semesterId, setSemesterId] = useState("");
   const [weeks, setWeeks] = useState<number[]>([]);
@@ -72,7 +83,11 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
       form.querySelector<HTMLElement>('[name="semester"]')?.focus();
       return;
     }
-    if (isAbsence && pickedWeeks.length === 0) return setMessage({ ok: false, text: "신청할 주차를 하나 이상 골라 주세요." });
+    if (isAbsence && pickedWeeks.length === 0) {
+      setMessage({ ok: false, text: "신청할 주차를 하나 이상 골라 주세요." });
+      form.querySelector<HTMLElement>(".mp-week")?.focus();
+      return;
+    }
     const data = new FormData(form);
     setMessage(null);
     startTransition(async () => {
@@ -228,9 +243,9 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
           <Req />
         </span>
         <div className="pp-row mp-dates">
-          <input type="date" name="start" className="ds-input" aria-label="시작일" />
+          <input type="date" name="start" className="ds-input" aria-label="시작일" min={dateMin} max={dateMax} />
           <span>~</span>
-          <input type="date" name="end" className="ds-input" aria-label="종료일" />
+          <input type="date" name="end" className="ds-input" aria-label="종료일" min={dateMin} max={dateMax} />
         </div>
         {isAbsence && (
           <>

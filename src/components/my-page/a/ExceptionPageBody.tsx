@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { listMyExceptionClasses, type ExceptionClassOption } from "@/lib/db/exceptions";
+import { exceptionDateRange } from "@/lib/exceptionOptions";
 import { errorSummary, loadCurrentMember } from "@/lib/publicBoards";
 import type { ExceptionType } from "../myPageDataA";
 import ExceptionForm from "./ExceptionForm";
@@ -19,7 +20,9 @@ export default async function ExceptionPageBody({ type }: { type: ExceptionType 
     console.error("예외 신청 — 수강 과목 읽기 실패", errorSummary(err));
     return <ExceptionUnavailable />;
   }
-  return <ExceptionForm type={type} classes={classes} />;
+  // 고를 수 있는 기간 — 서버 액션 검사와 같은 함수
+  const range = exceptionDateRange();
+  return <ExceptionForm type={type} classes={classes} dateMin={range.min} dateMax={range.max} />;
 }
 
 export function ExceptionLoginNeeded() {

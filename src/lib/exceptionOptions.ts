@@ -54,3 +54,10 @@ export function checkExceptionFile(file: File): string {
   if (file.size > EXCEPTION_FILE_MAX) return "파일은 4MB 까지 올릴 수 있어요.";
   return "";
 }
+
+/** 신청 기간으로 고를 수 있는 범위 YYYY-MM-DD — 오늘(한국 날짜) 앞뒤 366일. 화면(min/max)과 서버 검사가 같이 쓴다 */
+export function exceptionDateRange(nowMs: number = Date.now()): { min: string; max: string } {
+  const kst = nowMs + 9 * 3600 * 1000;
+  const ymd = (t: number) => new Date(t).toISOString().slice(0, 10);
+  return { min: ymd(kst - 366 * 86400 * 1000), max: ymd(kst + 366 * 86400 * 1000) };
+}
