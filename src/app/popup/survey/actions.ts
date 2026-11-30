@@ -18,7 +18,7 @@ export async function submitSurveyAction(classId: number, answers: SurveyAnswerI
   for (const [k, v] of Object.entries(answers).slice(0, 100)) {
     if (!/^\d{1,10}$/.test(k)) continue;
     if (typeof v === "string") clean[k] = v.slice(0, 4000);
-    else if (Array.isArray(v)) clean[k] = v.slice(0, 20).map(Number);
+    else if (Array.isArray(v)) clean[k] = v.slice(0, 100).map(Number); // 보기 수보다 넉넉히 — 범위 검사는 checkSurveyAnswers
   }
   try {
     const member = await getCurrentMember();

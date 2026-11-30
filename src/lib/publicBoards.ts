@@ -21,8 +21,25 @@ import type { MemberSession } from "./memberSession";
  */
 
 export function errorSummary(err: unknown): string {
-  const e = err as { name?: string; code?: string; number?: number };
-  return [e?.name, e?.code, e?.number].filter((v) => v !== undefined && v !== "").join(" ") || "알 수 없는 오류";
+  const e = err as { name?: string; code?: string; number?: number; message?: string; stack?: string };
+  const head = [e?.name, e?.code, e?.number].filter((v) => v !== undefined && v !== "").join(" ") || "알 수 없는 오류";
+  // 코드 오류(TypeError 등)는 문구 · 위치까지 — DB 오류 문구는 입력값이 들어갈 수 있어 남기지 않는다.
+  // V8 문구에도 값이 통째로 들어갈 수 있어(예: Cannot create property 'x' on string '010-…') 긴 따옴표 글자 · 긴 숫자는 가리고 자른다.
+  if ((err instanceof TypeError || err instanceof ReferenceError) && !e.code) {
+    const message = (e.message ?? "")
+      .replace(/'[^']{12,}'/g, "'…'")
+      .replace(/\S*@\S*/g, "…")
+      .replace(/\d{6,}/g, "…")
+      .slice(0, 160);
+    // 우리 코드 줄 — Array.map · node 내부 · 라이브러리 줄은 건너뛴다
+    const at =
+      e.stack
+        ?.split("\n")
+        .map((l) => l.trim())
+        .find((l) => l.startsWith("at ") && !/<anonymous>|node:|node_modules/.test(l)) ?? "";
+    return [`${head}:`, message, at].filter(Boolean).join(" ");
+  }
+  return head;
 }
 
 export async function loadBoardList(f: BoardListFilter): Promise<{ rows: BoardListRow[]; total: number; failed: boolean }> {
