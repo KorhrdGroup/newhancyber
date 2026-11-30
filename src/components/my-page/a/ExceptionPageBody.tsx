@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { connection } from "next/server";
 import { listMyExceptionClasses, type ExceptionClassOption } from "@/lib/db/exceptions";
 import { errorSummary, loadCurrentMember } from "@/lib/publicBoards";
 import type { ExceptionType } from "../myPageDataA";
@@ -6,6 +7,8 @@ import ExceptionForm from "./ExceptionForm";
 
 /** 각종 예외 신청서 세 화면이 같이 쓰는 몸통 — 로그인 회원의 수강 학기 · 과목을 읽어 신청서에 넘긴다 */
 export default async function ExceptionPageBody({ type }: { type: ExceptionType }) {
+  // 회원마다 다른 화면 — 빌드 때 한 번 만들어 굳히지 않고 요청마다 그린다(DB 설정이 없는 빌드에서 「로그인하세요」가 굳지 않게)
+  await connection();
   const member = await loadCurrentMember();
   if (member === null) return <ExceptionLoginNeeded />;
   if (member === "failed") return <ExceptionUnavailable />;

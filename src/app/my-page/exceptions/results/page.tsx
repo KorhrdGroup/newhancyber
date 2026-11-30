@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { connection } from "next/server";
 import PageTabs from "@/components/common/PageTabs";
 import MyPageShell from "@/components/my-page/MyPageShell";
 import { ExceptionLoginNeeded, ExceptionUnavailable } from "@/components/my-page/a/ExceptionPageBody";
@@ -14,6 +15,7 @@ export const metadata: Metadata = { title: "신청 결과 - 각종 예외 신청
 
 /** U31 각종 예외 신청 — 신청 결과 목록 (원본 칸: 구분 · 신청 기간 · 신청일 · 상태 · 상세 보기). 로그인 회원 자기 신청만 */
 export default async function ExceptionResultsPage() {
+  await connection(); // 회원마다 다른 화면 — 요청마다 그린다
   const member = await loadCurrentMember();
   let requests: ExceptionListRow[] | null = null;
   if (member && member !== "failed") {
