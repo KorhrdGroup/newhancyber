@@ -48,7 +48,7 @@ export interface CourseSurvey {
   questions: CourseSurveyQuestion[];
 }
 
-function parseOptions(json: string | null): string[] {
+export function parseOptions(json: string | null): string[] {
   if (!json) return [];
   try {
     const v: unknown = JSON.parse(json);
@@ -111,18 +111,22 @@ export type SurveyAnswerInput = Record<string, number[] | string>;
 
 export type SurveySubmitResult = { ok: true } | { ok: false; error: string };
 
-/**
- * 강의 평가 제출 — 답을 읽은 문항으로 검사한 뒤 한 트랜잭션으로 응답 · 답을 넣는다.
- * 잠금 순서는 LMS 설문 저장과 같다: 설문 줄 → 응답 줄 (응답이 없을 때만 LMS 가 문항을 바꾸므로, 그 사이 바뀌지 않게).
- */
-export async function submitCourseSurvey(memberId: number, classId: number, answers: SurveyAnswerInput): Promise<SurveySubmitResult> {
-  const s = await readCourseSurvey(memberId, classId);
-  if (!s) return { ok: false, error: "수강 중인 과목이 아니에요." };
-  const blocked = surveyBlockedReason(s);
-  if (blocked) return { ok: false, error: blocked };
+export interface SurveyAnswerRow {
+  questionId: number;
+  choicesJson: string | null;
+  textAnswer: string | null;
+}
 
-  const rows: { questionId: number; choicesJson: string | null; textAnswer: string | null }[] = [];
-  for (const [i, q] of s.questions.entries()) {
+/**
+ * 답을 읽은 문항으로 검사해 survey_answers 줄로 — 강의 평가 · 수요 조사가 같이 쓴다.
+ * 고르지 않은 선택 문항 · 비운 글 문항은 줄을 만들지 않는다(choices_json 에 빈 [] 를 넣지 않는다).
+ */
+export function checkSurveyAnswers(
+  questions: CourseSurveyQuestion[],
+  answers: SurveyAnswerInput,
+): { ok: true; rows: SurveyAnswerRow[] } | { ok: false; error: string } {
+  const rows: SurveyAnswerRow[] = [];
+  for (const [i, q] of questions.entries()) {
     const a = answers[String(q.questionId)];
     const label = `${i + 1}번 문항`;
     if (q.questionType === "글") {
@@ -136,7 +140,7 @@ export async function submitCourseSurvey(memberId: number, classId: number, answ
       continue;
     }
     const picked = Array.isArray(a) ? [...new Set(a)].filter((n) => Number.isInteger(n) && n >= 1 && n <= q.options.length).sort((x, y) => x - y) : [];
-    if (Array.isArray(a) && picked.length !== new Set(a).size) return { ok: false, error: `${label}의 보기가 바뀌었어요. 창을 다시 열어 주세요.` };
+    if (Array.isArray(a) && picked.length !== new Set(a).size) return { ok: false, error: `${label}의 보기가 바뀌었어요. 화면을 새로 고쳐 주세요.` };
     if (q.questionType === "하나" && picked.length > 1) return { ok: false, error: `${label}은 하나만 고를 수 있어요.` };
     if (picked.length === 0) {
       if (q.isRequired) return { ok: false, error: `${label}에 답해 주세요.` };
@@ -144,6 +148,22 @@ export async function submitCourseSurvey(memberId: number, classId: number, answ
     }
     rows.push({ questionId: q.questionId, choicesJson: JSON.stringify(picked), textAnswer: null });
   }
+  return { ok: true, rows };
+}
+
+/**
+ * 강의 평가 제출 — 답을 읽은 문항으로 검사한 뒤 한 트랜잭션으로 응답 · 답을 넣는다.
+ * 잠금 순서는 LMS 설문 저장과 같다: 설문 줄 → 응답 줄 (응답이 없을 때만 LMS 가 문항을 바꾸므로, 그 사이 바뀌지 않게).
+ */
+export async function submitCourseSurvey(memberId: number, classId: number, answers: SurveyAnswerInput): Promise<SurveySubmitResult> {
+  const s = await readCourseSurvey(memberId, classId);
+  if (!s) return { ok: false, error: "수강 중인 과목이 아니에요." };
+  const blocked = surveyBlockedReason(s);
+  if (blocked) return { ok: false, error: blocked };
+
+  const checked = checkSurveyAnswers(s.questions, answers);
+  if (!checked.ok) return { ok: false, error: checked.error };
+  const rows = checked.rows;
 
   const pool = await getPool();
   const r = await pool
