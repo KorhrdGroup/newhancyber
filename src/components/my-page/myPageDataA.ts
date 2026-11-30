@@ -336,9 +336,7 @@ export function getExceptionRequest(id: string): ExceptionRequest | undefined {
 /* U33 학습자 PC 등록                                                     */
 /* ------------------------------------------------------------------ */
 
-/** 등록할 수 있는 PC 수. 가정한 값 — 원본 화면에서 실제 한도를 확인하지 못했다. TODO: API 설정값으로 바꾼다 */
-export const MAX_PCS = 2;
-
+/** DB 설정이 없을 때 보이는 샘플 기기 (한도는 src/lib/pcRules.ts MAX_MEMBER_PCS) */
 export interface RegisteredPc {
   id: string;
   name: string;

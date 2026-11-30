@@ -12,9 +12,11 @@ import {
   getMemberStatus,
   upgradeMemberPasswordHash,
 } from "@/lib/db/members";
-import { registerMemberPc } from "@/lib/db/pcRegistrations";
+import { touchMemberPc } from "@/lib/db/pcRegistrations";
 import { clearFailures, lockedMinutes, recordFailure } from "@/lib/loginThrottle";
 import { createMemberSession, getCurrentMember } from "@/lib/memberAuth";
+import { trustedIp } from "@/lib/ip";
+import { safeSamePath } from "@/lib/safePath";
 import { ensureDeviceId } from "@/lib/memberDevice";
 import { hashPassword, needsRehash, passwordVersion, verifyPassword } from "@/lib/password";
 import {
@@ -67,16 +69,7 @@ async function noteFailure(ip: string, id: string): Promise<void> {
  * 로그인 뒤 돌아갈 곳 — 이 사이트 안의 주소만 받는다 (다른 사이트로 보내는 데 쓰이지 않게).
  * 브라우저는 주소 속 탭 · 줄바꿈을 지우고 읽으므로("/\t/evil.com" → "//evil.com") 공백 · 역슬래시가 있으면 버린다.
  */
-function safeNext(value: FormDataEntryValue | null): string {
-  const v = typeof value === "string" ? value : "";
-  if (!v.startsWith("/") || /[\s\\]/.test(v)) return "/";
-  try {
-    const url = new URL(v, "http://same.invalid");
-    return url.origin === "http://same.invalid" ? url.pathname + url.search : "/";
-  } catch {
-    return "/";
-  }
-}
+const safeNext = (value: FormDataEntryValue | null): string => safeSamePath(value);
 
 // ── 로그인 · 로그아웃 ─────────────────────────────────────
 
@@ -174,13 +167,17 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     // 마지막 로그인 시각·접속 기록에 실패해도 로그인은 막지 않는다.
     console.error("회원 접속 기록 실패", errorSummary(err));
   }
+  const next = safeNext(formData.get("next"));
+  let pcFull = false;
   try {
-    // 이 기기를 PC 등록에 남긴다(처음 보는 기기만). 관리자 「PC등록 관리」가 본다. 실패해도 로그인은 막지 않는다.
-    await registerMemberPc(member.memberId, await ensureDeviceId(), ip, userAgent);
+    // 이 기기를 PC 등록에 남긴다 — 처음 보는 기기는 3대까지 등록, 등록한 기기는 마지막 접속 IP · 시각을 새로 적는다.
+    // IP 는 같은 IP 판정 · 관리자 허용 목록과 같은 모양(normalizeIp)으로. 관리자 「PC등록 관리」가 본다. 실패해도 로그인은 막지 않는다.
+    pcFull = (await touchMemberPc(member.memberId, await ensureDeviceId(), trustedIp(await headers()) || null, userAgent)) === "full";
   } catch (err) {
     console.error("PC 등록 실패", errorSummary(err));
   }
-  redirect(safeNext(formData.get("next")));
+  // 기기가 이미 다 차서 이 기기를 등록하지 못했으면 「학습자 PC 등록」에서 알려 준다(가려던 곳으로 가는 링크도 함께)
+  redirect(pcFull ? `/my-page/pc?full=1&next=${encodeURIComponent(next)}` : next);
 }
 
 /**

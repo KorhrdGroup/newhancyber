@@ -46,10 +46,21 @@ async function safely<T>(label: string, read: () => Promise<T>, fallback: T): Pr
  * 링크 검사 (안내판 ⑦) — 관리자와 같은 규칙: 「/」로 시작하는 홈페이지 주소(// 는 안 됨) 또는 http(s) 주소, 공백 · 「\」 없이.
  * 맞지 않으면 null (링크 없이 보인다).
  */
+/** 풀었을 때 이 사이트 안의 주소(「//」 · 「/\」 로 시작하지 않음)인지 — 해시(#)가 붙은 주소도 그대로 쓸 수 있게 */
+function isSameAfterResolve(v: string): boolean {
+  try {
+    const u = new URL(v, "http://same.invalid");
+    return u.origin === "http://same.invalid" && !/^\/[/\\]/.test(u.pathname);
+  } catch {
+    return false;
+  }
+}
+
 export function safeHref(raw: string | null | undefined): string | null {
   const v = (raw ?? "").trim();
   if (!v || /[\s\\]/.test(v)) return null;
-  if (v.startsWith("/")) return v.startsWith("//") ? null : v;
+  // 「/..//evil.com」 처럼 풀면 「//」 가 되는 주소도 막는다 — next/link 가 풀어서 쓰기 때문 (src/lib/safePath.ts 와 같은 검사)
+  if (v.startsWith("/")) return isSameAfterResolve(v) ? v : null;
   try {
     const u = new URL(v);
     return u.protocol === "http:" || u.protocol === "https:" ? u.href : null;
