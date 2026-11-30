@@ -1,3 +1,4 @@
+import type { MobileIconName } from "@/components/layout/MobileIcons";
 import type { NavGroup, NavLink } from "@/types/navigation";
 
 /** 아직 경로가 정해지지 않은 메뉴(퍼블리싱의 href="#") */
@@ -157,38 +158,39 @@ export const footerLinks: NavLink[] = [
 export const isVisible = (link: NavLink) => !link.hidden;
 
 /** 모바일 사이드바 상단 바로가기 (index.html 기준) */
-export const mobileQuickLinks: (NavLink & { icon: string })[] = [
-  { label: "수강신청", href: "/course-registration/register", icon: "mobile-help.png" },
-  { label: "상담문의", href: TBD_HREF, icon: "mobile-chat.png" },
-  { label: "내 강의실", href: "/my-classroom", icon: "mobile-user.png" },
+export const mobileQuickLinks: (NavLink & { icon: MobileIconName })[] = [
+  { label: "수강신청", href: "/course-registration/register", icon: "apply" },
+  { label: "상담문의", href: "/learning-support/inquiry", icon: "headset" },
+  { label: "내 강의실", href: "/my-classroom", icon: "play" },
 ];
 
+/** PC 메뉴(gnb)의 묶음을 하위 메뉴까지 그대로 가져온다 */
+const gnbGroup = (label: string) => {
+  const { href, children } = gnb.find((group) => group.label === label)!;
+  return { label, href, children };
+};
+
 /** 모바일 사이드바 메뉴. children 이 있으면 펼침 메뉴 */
-export const mobileMenu: (NavGroup & { icon: string })[] = [
-  { label: "수강신청", href: "/course-registration/register", icon: "ham-menu-01.png" },
-  { label: "장바구니", href: "/course-registration/cart", icon: "ham-menu-02.png" },
-  { label: "결제내역", href: "/my-page/payments", icon: "ham-menu-03.png" },
+export const mobileMenu: (NavGroup & { icon: MobileIconName })[] = [
+  { ...gnbGroup("수강신청"), icon: "apply" },
+  { label: "장바구니", href: "/course-registration/cart", icon: "cart" },
+  { label: "결제내역", href: "/my-page/payments", icon: "receipt" },
   {
     label: "마이페이지",
     href: "/my-page",
-    icon: "ham-menu-07.png",
+    icon: "user",
     children: myPageTabs.map(({ label, href }) => ({ label, href })),
   },
-  { label: "사회복지사", href: "/social-worker/info", icon: "ham-menu-04.png" },
-  {
-    label: "학습지원",
-    href: "/learning-support/notice",
-    icon: "ham-menu-05.png",
-    children: [
-      { label: "공지사항", href: "/learning-support/notice" },
-      { label: "학사일정", href: "/learning-support/schedule" },
-    ],
-  },
+  { ...gnbGroup("나의강의실"), icon: "play" },
+  { ...gnbGroup("학점은행제"), icon: "cap" },
+  { ...gnbGroup("사회복지사"), icon: "award" },
+  { ...gnbGroup("실습지원"), icon: "briefcase" },
+  { ...gnbGroup("학습지원"), icon: "book" },
   {
     label: "교육원 소개",
     href: "/footer/about",
-    icon: "ham-menu-06.png",
-    children: [{ label: "한평생원격교육원 소개", href: "/footer/about" }],
+    icon: "home",
+    children: footerLinks,
   },
 ];
 

@@ -68,6 +68,9 @@
 .lx-remote-contacts .ds-stat-value { font-size: 18px; }
 .lx-remote-buttons { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-16); }
 .lx-remote-buttons .ds-btn { justify-content: space-between; }
+@media (max-width: 600px) {
+  .lx-remote-buttons { grid-template-columns: minmax(0, 1fr); }
+}
 /* STEP 사이 연결선: 회색 점선 + 가운데 파란 동그라미 아래 화살표 */
 .lx-step-divider { position: relative; display: flex; justify-content: center; margin-top: var(--space-40); }
 .lx-step-divider::before { content: ""; position: absolute; top: 50%; left: 0; right: 0; border-top: 2px dotted var(--color-border-default); }
@@ -351,6 +354,12 @@
 .lx-board-search--wide .ds-select { flex-basis: 96px; }
 .lx-board-search--wide .ds-input { min-width: 160px; }
 .lx-board-search .lx-board-filter { flex: 0 1 160px; min-width: 0; }
+/* 휴대폰 가로 폭: 구분 · 글 수 아래로 검색 줄을 내린다 */
+@media (min-width: 481px) and (max-width: 600px) {
+  .lx-board-bar { flex-wrap: wrap; }
+  .lx-board-search--wide .ds-input { min-width: 0; }
+  .lx-doc-status { flex-wrap: wrap; }
+}
 .lx-board-col-num { width: 96px; }
 .lx-board-col-date { width: 120px; }
 /* 공지 글: 줄 바탕을 칠하면 Brand 배지가 묻혀서, 제목만 굵게 */

@@ -1485,6 +1485,18 @@
   }
 }
 
+/* 휴대폰 가로 · 작은 태블릿: 상담 카드 두 장을 화면 폭에 맞춰 줄인다 */
+@media (min-width: 481px) and (max-width: 768px) {
+  .consultation-floating-content { padding: 16px; }
+  .consultation-floating-text { font-size: clamp(16px, 3.2vw, 26px); }
+  .consultation-floating-btn { padding: 0 16px; font-size: 16px; }
+  .consultation-options-content { padding: 40px 20px; }
+  .consultation-options-section .consultation-option { flex: 1 1 0; min-width: 0; }
+  .consultation-options-section .consultation-option-text { font-size: 18px; }
+  .consultation-options-section .consultation-option-bold { font-size: clamp(22px, 4.4vw, 32px); }
+  .consultation-options-section .consultation-option-btn { width: 100%; font-size: 20px; }
+}
+
 /* 좁은 폰(375px 등): 상담 플로팅 바 문구가 왼쪽으로 잘려서 줄임 */
 @media (max-width: 400px) {
   .consultation-floating-content {

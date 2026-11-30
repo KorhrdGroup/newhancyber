@@ -83,7 +83,7 @@
 .ds-table--info td { text-align: left; }
 /* 휴대폰에서 줄마다 카드처럼 쌓는 표 — 첫 칸(ds-table-stack-head)이 카드 제목, 나머지 칸은 data-label 을 앞에 붙인다.
    마이페이지 결제·환불·장학, 평생교육바우처가 함께 쓴다 */
-@media (max-width: 480px) {
+@media (max-width: 600px) {
   .ds-table--stack thead { display: none; }
   .ds-table--stack,
   .ds-table--stack tbody,
@@ -105,6 +105,30 @@
   .ds-table--stack td::before { content: attr(data-label); flex-shrink: 0; font-size: 13px; color: var(--color-text-secondary); text-align: left; }
   .ds-table--stack td.ds-table-stack-head { font-size: 16px; font-weight: 600; color: var(--color-text-strong); text-align: left; }
   .ds-table--stack td.ds-table-stack-head::before { display: none; }
+  /* 긴 설명 칸: 이름표 없이 왼쪽 글줄로 */
+  .ds-table--stack td.ds-table-stack-text { display: block; text-align: left; }
+  .ds-table--stack td.ds-table-stack-text::before { display: none; }
+  /* 강의 평가: 보기 한 줄을 손가락으로 누를 만한 높이로 */
+  .pp-survey td[data-label] { min-height: 44px; }
+  .pp-survey td[data-label]::before { font-size: 15px; color: var(--color-text-default); }
+  .pp-survey .ds-radio { width: 22px; height: 22px; }
+
+  /* 강의 목록 표 → 차시 · 상태 / 제목 / 학습 시간 · 버튼. 주차 칸은 rowSpan 이라 있는 줄과 없는 줄이 있어 뒤에서부터 센다 */
+  .cr-lessons thead { display: none; }
+  .cr-lessons,
+  .cr-lessons tbody { display: block; width: 100%; }
+  .cr-lessons { border-top: 0; }
+  .cr-lessons tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: var(--space-12) 0; border-bottom: 1px solid var(--color-border-default); }
+  .cr-lessons tr.is-current { padding: var(--space-12); background: var(--color-bg-brand-subtle); }
+  .cr-lessons td,
+  .ds2 .cr-lessons td { height: auto; padding: 0; border: 0; text-align: left; }
+  .cr-lessons td:nth-last-child(6) { grid-row: 1; grid-column: 1 / -1; padding-bottom: var(--space-8); font-weight: 700; color: var(--color-text-strong); }
+  .cr-lessons td:nth-last-child(5) { grid-row: 2; grid-column: 1; font-size: 13px; color: var(--color-text-secondary); }
+  .cr-lessons td:nth-last-child(4) { grid-row: 3; grid-column: 1 / -1; padding: var(--space-4) 0; font-weight: 600; color: var(--color-text-strong); }
+  .cr-lessons td:nth-last-child(3) { grid-row: 4; grid-column: 1; font-size: 13px; color: var(--color-text-secondary); }
+  .cr-lessons td:nth-last-child(2) { grid-row: 2; grid-column: 2; text-align: right; }
+  .cr-lessons td:nth-last-child(1) { grid-row: 4; grid-column: 2; }
+  .cr-lessons td.cr-empty { grid-row: 1; grid-column: 1 / -1; padding: var(--space-32) 0; text-align: center; }
 }
 
 /* ---------- 입력 칸 (Figma TextField / Checkbox) ---------- */
@@ -523,6 +547,29 @@ a.ds-tab-box { display: inline-flex; align-items: center; justify-content: cente
   .pp-body { padding: var(--space-16); }
   .pp-player,
   .pp-exam { grid-template-columns: 1fr; }
-  .pp-side { position: static; }
+  /* 남은 시간 · 푼 문항 · 제출을 화면 아래에 한 줄로 붙인다 (줄 1~3 은 안 푼 문항 · 알림, 없으면 높이 0) */
+  .pp-side {
+    top: auto;
+    bottom: 0;
+    z-index: 5;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--space-16);
+    margin: 0 calc(-1 * var(--space-16));
+    padding: var(--space-12) var(--space-16) calc(var(--space-12) + env(safe-area-inset-bottom));
+    border-width: 1px 0 0;
+    border-radius: 0;
+  }
+  .pp-side > * { grid-column: 1 / -1; }
+  .pp-side > .pp-blanks { grid-row: 1; padding-bottom: var(--space-12); }
+  .pp-side > .pp-blanks-done { display: none; }
+  .pp-side > p[role="alert"] { grid-row: 2; padding-bottom: var(--space-8); font-size: 13px; }
+  .pp-side > p[role="alert"] + p[role="alert"] { grid-row: 3; }
+  .pp-side > .pp-note { grid-row: 4; grid-column: 1; font-size: 12px; }
+  .pp-side > .pp-timer { grid-row: 5; grid-column: 1; font-size: 18px; }
+  .pp-side > .pp-progress { grid-row: 4 / 6; grid-column: 2; }
+  .pp-side > .pp-progress:first-child { grid-column: 1 / 3; }
+  .pp-side > .ds-btn { grid-row: 4 / 6; grid-column: 3; }
   .doc-page { width: auto; min-height: 0; margin: 0; padding: 24px 16px; box-shadow: none; }
 }

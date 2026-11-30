@@ -21,7 +21,7 @@ export default async function PracticeDocumentsPopup({ params }: { params: Promi
         </p>
       </div>
       <div className="pp-box">
-        <table className="ds-table">
+        <table className="ds-table ds-table--stack">
           <thead>
             <tr>
               <th>서류</th>
@@ -34,10 +34,10 @@ export default async function PracticeDocumentsPopup({ params }: { params: Promi
           <tbody>
             {practiceDocs.map((doc) => (
               <tr key={doc.id}>
-                <td>
+                <td className="ds-table-stack-head">
                   <strong>{doc.name}</strong>
                 </td>
-                <td className="is-left">
+                <td className="is-left ds-table-stack-text">
                   {doc.description}
                   {doc.note && (
                     <p className="pp-note ds-text-danger ds-mt-4">
@@ -45,11 +45,11 @@ export default async function PracticeDocumentsPopup({ params }: { params: Promi
                     </p>
                   )}
                 </td>
-                <td>
+                <td data-label="상태">
                   <Badge>{doc.status}</Badge>
                 </td>
-                <td>{doc.submittedAt ?? "-"}</td>
-                <td>
+                <td data-label="낸 날">{doc.submittedAt ?? "-"}</td>
+                <td data-label="파일">
                   <TodoButton
                     className={`ds-btn ds-btn--sm ${doc.status === "제출 완료" ? "ds-btn--secondary" : "ds-btn--primary"}`}
                     label={doc.status === "제출 완료" ? "다시 올리기" : "파일 올리기"}

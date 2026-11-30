@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { TBD_HREF } from "@/lib/navigation";
+import SocialLink from "@/components/common/SocialLink";
+import { KAKAO_CHANNEL_URL } from "@/lib/contact";
 import { phones } from "@/components/home/homeData";
 
 /** 이 높이(px) 넘게 내리면 '스크롤됨' — 좁은 PC에서 배너를 가리지 않게 그 전엔 숨긴다 */
@@ -115,7 +116,7 @@ export default function SampleSideMenu({ consultOpen, onToggleConsult }: { consu
           <span className="sh-side-sub">처음 오셨나요? 빠른 상담</span>
           <span className="sh-side-big">{phones.registration}</span>
         </a>
-        <a href={TBD_HREF} className="sh-side-kakao">
+        <a href={KAKAO_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="sh-side-kakao">
           <img src="/resources/images/main/kakaotalkFloting.png" alt="" />
           카톡상담
         </a>
@@ -139,10 +140,10 @@ export default function SampleSideMenu({ consultOpen, onToggleConsult }: { consu
         {SNS_LINKS.map((sns) => (
           <li key={sns.label}>
             {/* 기존 사이트처럼 새 창으로 */}
-            <a href={sns.href ?? TBD_HREF} {...(sns.href ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+            <SocialLink label={sns.label} href={sns.href}>
               <img src={sns.icon} alt="" />
               {sns.label}
-            </a>
+            </SocialLink>
           </li>
         ))}
       </ul>

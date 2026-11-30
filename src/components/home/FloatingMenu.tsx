@@ -2,8 +2,10 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import SocialLink from "@/components/common/SocialLink";
+import MobileIcon from "@/components/layout/MobileIcons";
 import { useMobileMenu } from "@/components/layout/MobileMenuContext";
-import { TBD_HREF } from "@/lib/navigation";
+import { KAKAO_CHANNEL_URL } from "@/lib/contact";
 import { phones, quickMenuLinks, socialLinks } from "./homeData";
 
 /** 이 높이(px) 이상 스크롤하면 TOP 버튼을 보인다 */
@@ -57,7 +59,7 @@ export default function FloatingMenu() {
                 ))}
               </a>
             </div>
-            <a href={TBD_HREF} className="consultation-kakao-btn">
+            <a href={KAKAO_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="consultation-kakao-btn">
               <img src="/resources/images/main/kakaotalkFloting.png" alt="카카오톡" className="kakao-icon" />
               <span>카톡 상담</span>
             </a>
@@ -65,10 +67,10 @@ export default function FloatingMenu() {
 
           <div className="floating-social">
             {socialLinks.map((social) => (
-              <a key={social.label} href={social.href} className="social-item">
+              <SocialLink key={social.label} label={social.label} href={social.href} className="social-item">
                 <img src={social.icon} alt={social.label} className="social-icon" />
                 <span>{social.label}</span>
-              </a>
+              </SocialLink>
             ))}
           </div>
         </div>
@@ -82,18 +84,25 @@ export default function FloatingMenu() {
         </button>
       </div>
 
+      {/* 모바일 아래 바: 바닥에서 띄운 흰 알약 (2026-11-24 시안 2) */}
       <div className={`mobile-bottom-floating-menu${hidden}`}>
         <a href={`tel:${phones.registration}`} className="mobile-floating-btn mobile-floating-btn-phone">
-          <img src="/resources/images/mobile/mobile-phone.png" alt="전화상담" className="mobile-floating-icon" />
+          <span className="mobile-floating-icon">
+            <MobileIcon name="phone" />
+          </span>
           <span className="mobile-floating-text">전화상담</span>
         </a>
-        <a href={TBD_HREF} className="mobile-floating-btn mobile-floating-btn-kakao">
-          <img src="/resources/images/mobile/mobile-kakaotalk.png" alt="카톡상담" className="mobile-floating-icon" />
+        <a href={KAKAO_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="mobile-floating-btn mobile-floating-btn-kakao">
+          <span className="mobile-floating-icon">
+            <MobileIcon name="chat" />
+          </span>
           <span className="mobile-floating-text">카톡상담</span>
         </a>
         {/* 원본은 href="#" — 장바구니 페이지가 있어 연결 */}
         <Link href="/course-registration/cart" className="mobile-floating-btn mobile-floating-btn-cart">
-          <img src="/resources/images/mobile/mobile-cart.png" alt="장바구니" className="mobile-floating-icon" />
+          <span className="mobile-floating-icon">
+            <MobileIcon name="cart" />
+          </span>
           <span className="mobile-floating-text">장바구니</span>
         </Link>
       </div>

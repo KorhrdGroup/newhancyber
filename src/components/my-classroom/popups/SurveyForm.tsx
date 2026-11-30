@@ -21,7 +21,7 @@ export default function SurveyForm({ questions, scale }: { questions: string[]; 
   return (
     <form onSubmit={submit}>
       <div className="pp-box cr-table-wrap">
-        <table className="ds-table">
+        <table className="ds-table ds-table--stack pp-survey">
           <thead>
             <tr>
               <th>문항</th>
@@ -35,11 +35,11 @@ export default function SurveyForm({ questions, scale }: { questions: string[]; 
           <tbody>
             {questions.map((q, qi) => (
               <tr key={qi}>
-                <td className="is-left">
+                <td className="is-left ds-table-stack-head">
                   {qi + 1}. {q}
                 </td>
                 {scale.map((s, si) => (
-                  <td key={s}>
+                  <td key={s} data-label={s}>
                     <input
                       type="radio"
                       name={`s${qi}`}

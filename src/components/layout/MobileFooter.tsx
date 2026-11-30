@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { TBD_HREF } from "@/lib/navigation";
 import { CONTACT_EMAIL, REGISTRATION_PHONE, SUPPORT_PHONE } from "@/lib/contact";
 import type { SiteInfo } from "@/lib/site";
 
@@ -45,9 +44,6 @@ export default function MobileFooter({ className, info = null }: { className?: s
         <p className="mobile-footer-copyright">COPYRIGHT 한평생원격교육원 ALL RIGHT RESERVED</p>
       </div>
       <div className="mobile-footer-links">
-        <a href={TBD_HREF} className="mobile-footer-link">
-          PC버전
-        </a>
         <Link href="/footer/privacy" className="mobile-footer-link">
           개인정보처리방침
         </Link>

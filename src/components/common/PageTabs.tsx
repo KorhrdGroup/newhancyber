@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useTabScroll } from "@/hooks/useTabScroll";
 import type { NavLink } from "@/types/navigation";
 
 /**
@@ -25,9 +26,10 @@ export function activeNavHref(items: NavLink[], pathname: string) {
 export default function PageTabs({ items, className }: { items: NavLink[]; className?: string }) {
   const pathname = usePathname();
   const activeHref = activeNavHref(items, pathname);
+  const ref = useTabScroll<HTMLElement>(activeHref);
 
   return (
-    <nav className={["page-tabs", className].filter(Boolean).join(" ")}>
+    <nav ref={ref} className={["page-tabs", className].filter(Boolean).join(" ")}>
       {items.map((item) => (
         <Link
           key={item.href}

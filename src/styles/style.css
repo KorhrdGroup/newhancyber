@@ -558,7 +558,35 @@
   display: none !important;
 } */
 
+/* 휴대폰 가로 · 폴더블 · 작은 태블릿: PC 머리글이 폭 안에 다 들어오게 */
+@media (min-width: 481px) and (max-width: 900px) {
+  .header-top-left { gap: var(--space-20); }
+  .header-top-left a,
+  .header-top-right a { white-space: nowrap; }
+  .gnb-list { margin: 0; }
+  .gnb-link,
+  .gnb-item-course .gnb-link { padding: 0 clamp(4px, 1.6vw, 16px); }
+}
+@media (min-width: 481px) and (max-width: 600px) {
+  .header { --header-padding-side: var(--space-16); }
+  .header-top-left,
+  .logo-left { display: none; }
+  .header-top-container { justify-content: flex-end; }
+  .header-logo { min-height: 64px; }
+  .header-logo-container { min-height: 40px; }
+  .gnb-link { font-size: 15px; }
+}
+
 @media (max-width: 1140px) {
+  /* 하위 메뉴 줄: 폭을 화면에 맞추고 넘치면 옆으로 민다 */
+  .gnb-item.has-submenu:nth-child(n) .submenu,
+  .submenu.submenu--standalone {
+    width: calc(100% + 2 * var(--header-padding-side));
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .submenu::before { display: none; }
+
   .gnb-item.has-submenu .submenu {
     left: 0;
     right: 0;
@@ -2329,21 +2357,21 @@ main {
 }
 
 @media (max-width: 480px) {
+  /* 바닥에서 띄운 흰 알약 — 전화상담 · 카톡상담 · 장바구니 (2026-11-24 시안 2) */
   .mobile-bottom-floating-menu {
     position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    display: flex;
-    justify-content: space-around;
-    align-items: center;
-    width: 100%;
-    max-width: 480px;
-    margin: 0 auto;
-    background-color: #ffffff;
-    border-top: 1px solid #e5e5e5;
+    left: 16px;
+    right: 16px;
+    bottom: calc(16px + env(safe-area-inset-bottom));
     z-index: 9999;
-    box-sizing: border-box;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    max-width: 448px;
+    height: 56px;
+    margin: 0 auto;
+    border-radius: var(--radius-full);
+    background-color: var(--color-bg-default);
+    box-shadow: 0 6px 20px rgba(15, 40, 90, 0.18);
   }
 
   .mobile-bottom-floating-menu.hidden {
@@ -2351,45 +2379,54 @@ main {
   }
 
   .mobile-floating-btn {
+    position: relative;
     display: flex;
-    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: var(--space-8);
-    flex: 1;
-    padding: 8px;
-    height: 80px;
+    gap: 6px;
+    min-width: 0;
+    color: var(--color-text-strong);
     text-decoration: none;
-    transition: background-color 0.2s;
   }
 
-  .mobile-floating-btn-phone {
-    background-color: #03c75a;
-  }
-
-  .mobile-floating-btn-kakao {
-    background-color: #fee500;
-  }
-
-  .mobile-floating-btn-cart {
-    background-color: #3f7efb;
+  /* 칸 사이 세로 구분선 */
+  .mobile-floating-btn + .mobile-floating-btn::before {
+    content: "";
+    position: absolute;
+    top: 18px;
+    bottom: 18px;
+    left: 0;
+    width: 1px;
+    background-color: var(--color-border-subtle);
   }
 
   .mobile-floating-icon {
-    width: 24px;
-    height: 24px;
-    object-fit: contain;
+    display: flex;
+    flex-shrink: 0;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background-color: var(--color-bg-brand-soft);
+    color: var(--color-icon-brand);
+  }
+
+  .mobile-floating-icon svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .mobile-floating-btn-kakao .mobile-floating-icon {
+    background-color: var(--color-bg-kakao);
+    color: var(--color-text-kakao);
   }
 
   .mobile-floating-text {
-    font-size: 20px;
-    color: #ffffff;
-    font-weight: 600;
+    font-size: 15px;
+    font-weight: 700;
     line-height: 1;
-  }
-
-  .mobile-floating-btn-kakao .mobile-floating-text {
-    color: #000000;
+    white-space: nowrap;
   }
 }
 
@@ -2536,74 +2573,52 @@ main {
     flex-shrink: 0;
   }
 
-  .mobile-menu-toggle-img {
+  .mobile-menu-toggle-icon {
     width: 100%;
     height: 100%;
-    object-fit: contain;
+    color: var(--color-text-strong);
     pointer-events: none;
   }
 
-  /* 모바일 사이드바 */
+  /* 모바일 옆 메뉴 — 흰 서랍 (2026-11-24 시안 A): 로그인 · 바로가기 3칸 · 목록 · 맨 끝 전화 문의 */
   .mobile-sidebar {
     display: flex !important;
     flex-direction: column;
     position: fixed;
     top: 0;
     left: -100%;
-    width: 70%;
-    max-width: 350px;
+    width: 86%;
+    max-width: 360px;
     height: 100vh;
-    max-height: 100vh;
-    background-color: #ffffff;
+    height: 100dvh;
+    background-color: var(--color-bg-default);
     z-index: 2000;
     overflow-y: auto;
     overflow-x: hidden;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
     transition: left 0.3s ease;
-    box-shadow: 2px 0 8px rgba(0, 0, 0, 0.1);
-    padding: 80px 0 0 0;
-    margin: 0;
+    box-shadow: 2px 0 12px rgba(0, 0, 0, 0.12);
     box-sizing: border-box;
   }
 
-  /* 사이드바 스크롤 영역 하단 여백 제거 */
   .mobile-sidebar::-webkit-scrollbar {
     width: 0;
-    background: transparent;
-  }
-
-  .mobile-sidebar {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-
-  .mobile-sidebar::before {
-    content: "";
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 80px;
-    background-color: #f3f8ff;
-    z-index: -1;
-  }
-
-  .mobile-sidebar::after {
-    content: "";
-    display: none;
   }
 
   .mobile-sidebar.active {
     left: 0;
   }
 
+  .mobile-sidebar * {
+    box-sizing: border-box;
+  }
+
   .mobile-sidebar-overlay {
     display: block;
     position: fixed;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    background-color: rgba(0, 0, 0, 0.5);
+    inset: 0;
+    background-color: var(--color-bg-overlay);
     z-index: 1999;
     opacity: 0;
     visibility: hidden;
@@ -2616,165 +2631,122 @@ main {
   }
 
   .mobile-sidebar-header {
-    padding: 20px 16px;
-    border-bottom: 1px solid #e5e5e5;
     position: relative;
     flex-shrink: 0;
-    margin-top: 0;
-    background-color: #f3f8ff;
-    width: 100%;
-    box-sizing: border-box;
-  }
-
-  .mobile-sidebar-quick-item-text {
-    font-size: 16px;
-    font-weight: 600;
-    color: #333333;
+    padding: 22px 20px 18px;
   }
 
   .mobile-sidebar-close {
     position: absolute;
-    top: 21px;
-    right: 16px;
-    width: 24px;
-    height: 24px;
-    background: none;
+    top: 14px;
+    right: 12px;
+    width: 40px;
+    height: 40px;
+    padding: 8px;
     border: none;
+    background: none;
+    color: var(--color-text-strong);
     cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0;
   }
 
-  .mobile-sidebar-close-img {
+  .mobile-sidebar-close-icon {
     width: 100%;
     height: 100%;
-    object-fit: contain;
-  }
-
-  .mobile-sidebar-login {
-    background-color: transparent;
-    padding: 0;
-    border-radius: 0;
-    width: 100%;
-    box-sizing: border-box;
   }
 
   .mobile-sidebar-login h3 {
-    font-size: 24px;
+    margin: 0 44px 14px 0;
+    font-size: 19px;
     font-weight: 700;
-    color: #181818;
-    margin: 0 0 12px 0;
+    line-height: 1.4;
+    color: var(--color-text-strong);
   }
 
   .mobile-sidebar-buttons {
     display: flex;
-    gap: 8px;
+    gap: var(--space-8);
   }
 
-  .mobile-sidebar-login-btn {
-    flex: 1;
-    padding: 12px;
-    background-color: #3f7efb;
-    color: #ffffff;
-    text-align: center;
-    text-decoration: none;
-    border-radius: 6px;
-    font-size: 14px;
-    font-weight: 600;
-  }
-
+  .mobile-sidebar-login-btn,
   .mobile-sidebar-signup-btn {
     flex: 1;
-    padding: 12px;
-    background-color: #ffffff;
-    color: #010101;
-    text-align: center;
-    text-decoration: none;
-    border: 1px solid #e5e5e5;
-    border-radius: 6px;
-    font-size: 14px;
-    font-weight: 600;
-  }
-
-  .mobile-sidebar-quick {
-    display: flex;
-    padding: 16px;
-    gap: 8px;
-    border-bottom: 1px solid #e5e5e5;
-    flex-shrink: 0;
-    background-color: #ffffff;
-  }
-
-  .mobile-sidebar-quick-item {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 4px;
-    padding: 12px 8px;
-    background-color: #f7f8fa;
-    border-radius: 8px;
-    text-decoration: none;
-    color: #010101;
-    font-size: 12px;
-  }
-
-  .mobile-sidebar-quick-icon {
-    width: 40px;
-    height: 40px;
     display: flex;
     align-items: center;
     justify-content: center;
+    height: 44px;
+    border-radius: var(--radius-10);
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
   }
 
-  .mobile-sidebar-quick-icon-img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+  .mobile-sidebar-login-btn {
+    border: none;
+    background-color: var(--color-bg-brand);
+    color: var(--color-text-inverse);
+  }
+
+  .mobile-sidebar-signup-btn {
+    border: 1px solid var(--color-border-default);
+    background-color: var(--color-bg-default);
+    color: var(--color-text-strong);
+  }
+
+  .mobile-sidebar-quick {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-8);
+    flex-shrink: 0;
+    padding: 0 20px 20px;
+  }
+
+  .mobile-sidebar-quick-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    padding: 14px 4px;
+    border-radius: var(--radius-12);
+    background-color: var(--color-bg-brand-soft);
+    color: var(--color-text-brand);
+    text-decoration: none;
+  }
+
+  .mobile-sidebar-quick-icon {
+    width: 24px;
+    height: 24px;
+  }
+
+  .mobile-sidebar-quick-item-text {
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
   }
 
   .mobile-sidebar-nav {
-    padding-top: 16px;
-    padding-bottom: 0;
-    margin: 0;
-    flex: 1;
-    overflow-y: auto;
-    background-color: #ffffff;
-    min-height: 0;
+    flex-shrink: 0;
+    border-top: 8px solid var(--color-bg-surface);
   }
 
   .mobile-sidebar-nav-item {
     display: flex;
     align-items: center;
-    padding: 16px 20px;
-    color: #2d2d2d;
+    gap: 12px;
+    padding: 15px 20px;
+    border-bottom: 1px solid var(--color-border-subtle);
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--color-text-strong);
     text-decoration: none;
-    font-size: 18px;
-    border-bottom: 1px solid #f5f5f5;
-    margin-bottom: 0;
-  }
-
-  .mobile-sidebar-nav-item:last-child {
-    border-bottom: none;
-    margin-bottom: 0;
+    cursor: pointer;
   }
 
   .mobile-sidebar-nav-icon {
-    width: 20px;
-    height: 20px;
-    margin-right: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
     flex-shrink: 0;
-  }
-
-  .mobile-sidebar-nav-icon-img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+    width: 22px;
+    height: 22px;
+    color: var(--color-icon-default);
   }
 
   .mobile-sidebar-nav-item-expandable {
@@ -2784,99 +2756,67 @@ main {
   .mobile-sidebar-nav-left {
     display: flex;
     align-items: center;
-    gap: 0;
-  }
-
-  .mobile-sidebar-nav-item-expandable .mobile-sidebar-nav-icon {
-    margin-right: 12px;
+    gap: 12px;
   }
 
   .mobile-sidebar-nav-arrow {
-    width: 16px;
-    height: 16px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    color: var(--color-icon-muted);
     transition: transform 0.3s ease;
   }
 
-  .mobile-sidebar-nav-arrow-img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    transition: transform 0.3s ease;
-  }
-
-  .mobile-sidebar-nav-item-expandable.active .mobile-sidebar-nav-arrow-img {
+  .mobile-sidebar-nav-item-expandable.active .mobile-sidebar-nav-arrow {
     transform: rotate(180deg);
   }
 
   .mobile-sidebar-nav-submenu {
     display: none;
-    background-color: #f7f8fa;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--color-border-subtle);
+    background-color: var(--color-bg-surface);
   }
 
   .mobile-sidebar-nav-submenu.active {
     display: block;
   }
 
-  .mobile-sidebar-nav-subitem {
-    padding-left: 48px !important;
+  .mobile-sidebar-nav-submenu .mobile-sidebar-nav-subitem {
+    padding: 10px 20px 10px 54px;
+    border-bottom: none;
+    font-size: 15px;
+    font-weight: 400;
+    color: var(--color-text-default);
   }
 
+  /* 전화 문의: 목록 아래 남은 공간을 채우는 회색 판 */
   .mobile-sidebar-footer {
-    padding: 36px 44px;
-    background-color: #3f7efb;
-    color: #ffffff;
-    margin: 0;
-    margin-top: auto;
-    flex-shrink: 0;
-    width: 100%;
-    box-sizing: border-box;
-    align-self: stretch;
+    flex: 1 0 auto;
+    padding: 20px 20px 28px;
+    background-color: var(--color-bg-surface);
+  }
+
+  .mobile-sidebar-contact-title {
+    margin: 0 0 8px;
+    font-size: 13px;
+    color: var(--color-text-secondary);
   }
 
   .mobile-sidebar-contact {
-    font-size: 18px;
-    line-height: 1.8;
-    font-weight: 600;
-    margin: 0;
-    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 6px 0;
+    font-size: 14px;
+    color: var(--color-text-default);
+    text-decoration: none;
   }
 
-  .mobile-sidebar-contact div {
-    margin-bottom: 4px;
-  }
-
-  .mobile-sidebar-contact div:last-child {
-    margin-bottom: 0;
-  }
-
-  /* 사이드바 하단 여백 완전 제거 */
-  .mobile-sidebar > *:last-child {
-    margin-bottom: 0 !important;
-  }
-
-  .mobile-sidebar-footer {
-    margin-bottom: 0 !important;
-    padding-bottom: 36px !important;
-  }
-
-  /* 사이드바 내부 모든 요소의 하단 여백 제거 */
-  .mobile-sidebar * {
-    box-sizing: border-box;
-  }
-
-  .mobile-sidebar nav:last-child,
-  .mobile-sidebar .mobile-sidebar-nav:last-child {
-    margin-bottom: 0;
-    padding-bottom: 0;
-  }
-
-  /* 사이드바 높이 정확히 맞추기 */
-  .mobile-sidebar {
-    height: 100vh !important;
-    max-height: 100vh !important;
+  .mobile-sidebar-contact b {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--color-text-brand);
   }
 
   /* 모바일 마감 배너 */
@@ -3926,6 +3866,10 @@ main {
   scrollbar-width: none;
 }
 .page-tabs::-webkit-scrollbar { display: none; }
+/* 옆에 탭이 더 있는 쪽 끝을 흐리게 (useTabScroll) */
+.page-tabs.is-more-right { mask-image: linear-gradient(to left, transparent, #000 48px); }
+.page-tabs.is-more-left { mask-image: linear-gradient(to right, transparent, #000 48px); }
+.page-tabs.is-more-left.is-more-right { mask-image: linear-gradient(to right, transparent, #000 48px calc(100% - 48px), transparent); }
 .page-tab {
   flex-shrink: 0;
   display: flex;
@@ -4008,4 +3952,36 @@ button.mobile-sidebar-login-btn {
 button.mobile-login-btn {
   padding: 0;
   background: none;
+}
+
+/* 휴대폰 페이지 제목: 예전 파란 띠 → 흰 바탕 큰 제목 (2026-11-24, 마이페이지·FAQ 제목과 같은 모양).
+   띠마다 고정 헤더(70px)를 비키는 위 여백은 각자 CSS 그대로 두고, 바탕·글자·정렬만 바꾼다 */
+@media (max-width: 480px) {
+  .mobile-notice-banner.mobile-only,
+  .mobile-notice-detail-banner.mobile-only,
+  .mobile-schedule-banner.mobile-only,
+  .mobile-cart-banner.mobile-only,
+  .mobile-register-banner.mobile-only,
+  .mobile-legal-banner.mobile-only,
+  .mobile-about-banner.mobile-only {
+    justify-content: flex-start;
+    padding-right: var(--space-16);
+    padding-bottom: 0;
+    padding-left: var(--space-16);
+    background-color: var(--color-bg-default);
+    text-align: left;
+  }
+
+  .mobile-notice-banner.mobile-only > span,
+  .mobile-notice-detail-banner.mobile-only > span,
+  .mobile-schedule-banner.mobile-only > span,
+  .mobile-cart-banner.mobile-only > span,
+  .mobile-register-banner.mobile-only > span,
+  .mobile-legal-banner.mobile-only > span,
+  .mobile-about-banner.mobile-only > span {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.35;
+    color: var(--color-text-strong);
+  }
 }

@@ -185,6 +185,15 @@
   .signup-done-info .ds-table--info th { width: 88px; }
 }
 
+/* 휴대폰 가로 · 작은 태블릿: 로그인 · 찾기 칸을 세로로 */
+@media (min-width: 481px) and (max-width: 900px) {
+  .member-cols--3,
+  .member-cols--2 { grid-template-columns: 1fr; }
+  .member-col { padding: var(--space-32) 0; }
+  .member-col + .member-col { border-left: 0; border-top: 1px solid var(--color-border-subtle); }
+  .member-links .ds-btn { flex: 0 1 240px; min-width: 0; }
+}
+
 /* 모바일 푸터 */
 @media (max-width: 480px) {
   .mobile-footer-section {

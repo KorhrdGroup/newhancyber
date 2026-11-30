@@ -37,7 +37,7 @@ export default async function ExceptionResultsPage() {
         <p className="cr-empty">신청 결과가 없습니다.</p>
       ) : (
         <div className="cr-table-wrap">
-          <table className="ds-table">
+          <table className="ds-table ds-table--stack">
             <thead>
               <tr>
                 <th>구분</th>
@@ -50,17 +50,17 @@ export default async function ExceptionResultsPage() {
             <tbody>
               {requests.map((r) => (
                 <tr key={r.exceptionId}>
-                  <td className="is-left">
+                  <td className="is-left ds-table-stack-head">
                     <Link href={`/my-page/exceptions/results/${r.exceptionId}`} className="mp-title-link">
                       {KIND_LABELS[r.kind] ?? r.kind} 신청
                     </Link>
                   </td>
-                  <td>{r.startDate && r.endDate ? `${r.startDate} ~ ${r.endDate}` : "-"}</td>
-                  <td>{r.createdAt}</td>
-                  <td>
+                  <td data-label="신청 기간">{r.startDate && r.endDate ? `${r.startDate} ~ ${r.endDate}` : "-"}</td>
+                  <td data-label="신청일">{r.createdAt}</td>
+                  <td data-label="상태">
                     <StatusBadge>{r.status}</StatusBadge>
                   </td>
-                  <td>
+                  <td data-label="상세 보기">
                     <Link href={`/my-page/exceptions/results/${r.exceptionId}`} className="ds-btn ds-btn--secondary ds-btn--sm">
                       상세 보기
                     </Link>
