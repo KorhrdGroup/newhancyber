@@ -41,6 +41,14 @@ export default function Header({ menus }: { menus: NavGroup[] | null }) {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  // 좁은 화면에서 옆으로 미는 하위 메뉴 줄: 지금 화면의 메뉴가 보이게
+  useEffect(() => {
+    navRef.current?.querySelectorAll<HTMLElement>(".submenu a.active").forEach((link) => {
+      const list = link.closest<HTMLElement>(".submenu");
+      if (list) list.scrollLeft += link.getBoundingClientRect().right - list.getBoundingClientRect().right;
+    });
+  }, [pathname]);
+
   return (
     <header className="header">
       {/* 상단 유틸리티 바 */}

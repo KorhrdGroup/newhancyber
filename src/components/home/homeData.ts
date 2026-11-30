@@ -2,7 +2,6 @@
  * 메인 페이지 표시용 데이터 (index.html 퍼블리싱 샘플 그대로).
  * TODO: 공지사항·학사일정·개강 일정은 API 연동 시 서버에서 받아온다.
  */
-import { TBD_HREF } from "@/lib/navigation";
 
 const MAIN_IMG = "/resources/images/main";
 
@@ -199,10 +198,10 @@ export const quickMenuLinks = [
   { label: "서식 자료실", href: "/learning-support/forms-data-room" },
 ];
 
-/** 소셜 채널 주소는 추후 전달 예정 (퍼블리싱 가이드) */
+/** 소셜 채널 — 인스타 · 블로그는 기존 사이트와 같은 주소(SampleSideMenu), 유튜브는 준비 중(주소가 나오면 href 에) */
 export const socialLinks = [
-  { label: "블로그", icon: `${MAIN_IMG}/naver-blog.png`, href: TBD_HREF },
-  { label: "인스타그램", icon: `${MAIN_IMG}/insta.png`, href: TBD_HREF },
-  { label: "유튜브", icon: `${MAIN_IMG}/youtube.png`, href: TBD_HREF },
+  { label: "블로그", icon: `${MAIN_IMG}/naver-blog.png`, href: "https://blog.naver.com/korhrdgroup" },
+  { label: "인스타그램", icon: `${MAIN_IMG}/insta.png`, href: "https://www.instagram.com/hpsedu_official" },
+  { label: "유튜브", icon: `${MAIN_IMG}/youtube.png`, href: null },
 ];
 

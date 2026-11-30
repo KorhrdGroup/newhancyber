@@ -151,7 +151,7 @@ export default function CourseRoom({ courseId, mode }: { courseId: string; mode:
 
         <section className="cr-section cr-table-wrap">
           <h3 className="cr-section-title">강의 목록</h3>
-          <table className="ds-table">
+          <table className="ds-table cr-lessons">
             <thead>
               <tr>
                 <th>주차</th>

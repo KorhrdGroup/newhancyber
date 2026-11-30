@@ -1,5 +1,4 @@
-import { REGISTRATION_PHONE } from "@/lib/contact";
-import { TBD_HREF } from "@/lib/navigation";
+import { KAKAO_CHANNEL_URL, REGISTRATION_PHONE } from "@/lib/contact";
 
 const SW_IMG = "/resources/images/social-worker";
 
@@ -56,7 +55,7 @@ export default function ConsultationOptions({ variant }: { variant: "mobile" | "
               </a>
             </div>
 
-            {/* 카카오톡 상담 — 채널 주소는 추후 전달 예정 */}
+            {/* 카카오톡 상담 */}
             <div className="consultation-option consultation-option-kakao">
               <div className="consultation-option-header">
                 <p className="consultation-option-text">
@@ -68,7 +67,7 @@ export default function ConsultationOptions({ variant }: { variant: "mobile" | "
               <div className="consultation-option-icon">
                 <img src={`${SW_IMG}/button_kakao.png`} alt="카카오톡 상담" className="consultation-option-icon-img" />
               </div>
-              <a href={TBD_HREF} className="consultation-option-btn consultation-option-btn-kakao">
+              <a href={KAKAO_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="consultation-option-btn consultation-option-btn-kakao">
                 {!isMobile && (
                   <span className="desktop-only">
                     카톡 상담하기{" "}

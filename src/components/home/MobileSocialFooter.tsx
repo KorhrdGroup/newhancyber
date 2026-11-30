@@ -1,3 +1,4 @@
+import SocialLink from "@/components/common/SocialLink";
 import MobileFooter from "@/components/layout/MobileFooter";
 import type { SiteInfo } from "@/lib/site";
 import { socialLinks } from "./homeData";
@@ -9,9 +10,9 @@ export default function MobileSocialFooter({ info = null }: { info?: SiteInfo | 
       <div className="mobile-social-section">
         <div className="mobile-footer-social">
           {socialLinks.map((social) => (
-            <a key={social.label} href={social.href} className="mobile-footer-social-item">
+            <SocialLink key={social.label} label={social.label} href={social.href} className="mobile-footer-social-item">
               <img src={social.icon} alt={social.label} />
-            </a>
+            </SocialLink>
           ))}
         </div>
       </div>

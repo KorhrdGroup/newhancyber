@@ -2,6 +2,7 @@
 
 import "@/styles/classroom.css";
 import "@/styles/learning-extra.css";
+import { useTabScroll } from "@/hooks/useTabScroll";
 
 /**
  * 한 화면 안에서 내용을 바꾸는 탭 (주소는 그대로).
@@ -28,6 +29,7 @@ export default function ButtonTabs({
   className?: string;
   ariaLabel?: string;
 }) {
+  const ref = useTabScroll<HTMLDivElement>(active);
   const buttons = items.map((item) => (
     <button
       key={item.key}
@@ -44,7 +46,7 @@ export default function ButtonTabs({
   if (variant === "line") {
     return (
       <div className={["lx-tabs", className].filter(Boolean).join(" ")}>
-        <div className="page-tabs" role="tablist" aria-label={ariaLabel}>
+        <div ref={ref} className="page-tabs" role="tablist" aria-label={ariaLabel}>
           {buttons}
         </div>
       </div>

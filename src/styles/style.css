@@ -558,7 +558,35 @@
   display: none !important;
 } */
 
+/* 휴대폰 가로 · 폴더블 · 작은 태블릿: PC 머리글이 폭 안에 다 들어오게 */
+@media (min-width: 481px) and (max-width: 900px) {
+  .header-top-left { gap: var(--space-20); }
+  .header-top-left a,
+  .header-top-right a { white-space: nowrap; }
+  .gnb-list { margin: 0; }
+  .gnb-link,
+  .gnb-item-course .gnb-link { padding: 0 clamp(4px, 1.6vw, 16px); }
+}
+@media (min-width: 481px) and (max-width: 600px) {
+  .header { --header-padding-side: var(--space-16); }
+  .header-top-left,
+  .logo-left { display: none; }
+  .header-top-container { justify-content: flex-end; }
+  .header-logo { min-height: 64px; }
+  .header-logo-container { min-height: 40px; }
+  .gnb-link { font-size: 15px; }
+}
+
 @media (max-width: 1140px) {
+  /* 하위 메뉴 줄: 폭을 화면에 맞추고 넘치면 옆으로 민다 */
+  .gnb-item.has-submenu:nth-child(n) .submenu,
+  .submenu.submenu--standalone {
+    width: calc(100% + 2 * var(--header-padding-side));
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .submenu::before { display: none; }
+
   .gnb-item.has-submenu .submenu {
     left: 0;
     right: 0;
@@ -3838,6 +3866,10 @@ main {
   scrollbar-width: none;
 }
 .page-tabs::-webkit-scrollbar { display: none; }
+/* 옆에 탭이 더 있는 쪽 끝을 흐리게 (useTabScroll) */
+.page-tabs.is-more-right { mask-image: linear-gradient(to left, transparent, #000 48px); }
+.page-tabs.is-more-left { mask-image: linear-gradient(to right, transparent, #000 48px); }
+.page-tabs.is-more-left.is-more-right { mask-image: linear-gradient(to right, transparent, #000 48px calc(100% - 48px), transparent); }
 .page-tab {
   flex-shrink: 0;
   display: flex;
