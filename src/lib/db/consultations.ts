@@ -1,4 +1,5 @@
 import "server-only";
+import { APPLY_IP_MAX, APPLY_WINDOW_MINUTES, applyResultOf, guardedInsertSql, type ApplyResult } from "./applyGuard";
 import { getPool, sql } from "./client";
 
 /**
@@ -15,12 +16,12 @@ export interface NewConsultation {
   memberId: number | null;
   /** 첫 메모 — 상담 희망 시간처럼 칸이 없는 신청 내용 (관리자 상담 메모 칸) */
   memo: string | null;
+  /** 신청한 접속 IP — normalizeIp 모양(src/lib/ip.ts), 없으면 null */
+  requestIp: string | null;
 }
 
-/** 같은 번호로 이 시간(분) 안에 들어온 상담 신청이 있으면 또 받지 않는다 — 두 번 누름 · 반복 등록 막기 */
-export const CONSULT_REPEAT_MINUTES = 10;
-
-export async function createConsultation(c: NewConsultation): Promise<boolean> {
+/** 넣는다 — 같은 번호 · 같은 IP 한도에 걸리면 넣지 않고 그 까닭을 돌려준다 (src/lib/db/applyGuard.ts) */
+export async function createConsultation(c: NewConsultation): Promise<ApplyResult> {
   const pool = await getPool();
   const r = await pool
     .request()
@@ -31,11 +32,15 @@ export async function createConsultation(c: NewConsultation): Promise<boolean> {
     .input("phone", sql.NVarChar(20), c.phone)
     .input("memberId", sql.Int, c.memberId)
     .input("memo", sql.NVarChar(sql.MAX), c.memo)
-    .input("minutes", sql.Int, CONSULT_REPEAT_MINUTES).query(`
-      INSERT INTO dbo.consultations (source, category, course_interest, name, phone, member_id, memo)
-      SELECT @source, @category, @interest, @name, @phone, @memberId, @memo
-      WHERE NOT EXISTS (
-        SELECT 1 FROM dbo.consultations WITH (UPDLOCK, HOLDLOCK)
-        WHERE phone = @phone AND created_at > DATEADD(MINUTE, -@minutes, SYSDATETIME()));`);
-  return r.rowsAffected[0] > 0;
+    .input("ip", sql.NVarChar(45), c.requestIp)
+    .input("window", sql.Int, APPLY_WINDOW_MINUTES)
+    .input("ipMax", sql.Int, APPLY_IP_MAX)
+    .query<{ phoneHit: number; ipHit: number }>(
+      guardedInsertSql(
+        "consultations",
+        `INSERT INTO dbo.consultations (source, category, course_interest, name, phone, member_id, memo, request_ip)
+         VALUES (@source, @category, @interest, @name, @phone, @memberId, @memo, @ip);`,
+      ),
+    );
+  return applyResultOf(r, APPLY_IP_MAX);
 }
