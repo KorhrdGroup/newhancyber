@@ -67,7 +67,11 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
     e.preventDefault();
     if (pending) return;
     const form = e.currentTarget;
-    if (!chosen) return setMessage({ ok: false, text: "학기를 골라 주세요." });
+    if (!chosen) {
+      setMessage({ ok: false, text: "학기를 골라 주세요." });
+      form.querySelector<HTMLElement>('[name="semester"]')?.focus();
+      return;
+    }
     if (isAbsence && pickedWeeks.length === 0) return setMessage({ ok: false, text: "신청할 주차를 하나 이상 골라 주세요." });
     const data = new FormData(form);
     setMessage(null);
@@ -82,7 +86,9 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
         if (result.ok) {
           router.push("/my-page/exceptions/results");
         } else if (result.field) {
-          form.querySelector<HTMLElement>(`[name="${result.field}"]`)?.focus();
+          // 주차는 숨은 칸이라 첫 주차 버튼으로
+          const target = result.field === "week" ? ".mp-week" : `[name="${result.field}"]`;
+          form.querySelector<HTMLElement>(target)?.focus();
         }
       } catch {
         setMessage({ ok: false, text: "지금은 신청을 받을 수 없어요. 잠시 뒤 다시 시도해 주세요." });
@@ -106,8 +112,8 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
 
       {isAbsence && (
         <div className="pp-field">
-          <span className="ds-label">신청 종류</span>
-          <div className="mp-choices">
+          <span className="ds-label" id="ex-kind-label">신청 종류</span>
+          <div className="mp-choices" role="radiogroup" aria-labelledby="ex-kind-label">
             {absenceKinds.map((k, i) => (
               <label key={k} className="ds-check">
                 <input type="radio" name="absence-kind" value={k} className="ds-radio" defaultChecked={i === 0} />
@@ -126,6 +132,7 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
         <select
           id="ex-semester"
           name="semester"
+          aria-required="true"
           className="ds-select"
           value={semesterId}
           onChange={(e) => {
@@ -143,12 +150,12 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
       </div>
 
       <div className="pp-field">
-        <span className="ds-label">
+        <span className="ds-label" id="ex-course-label">
           신청 과목
           <Req />
         </span>
         {chosen ? (
-          <div className="mp-choices">
+          <div className="mp-choices" role="group" aria-labelledby="ex-course-label">
             {courses.map((c) => (
               <label key={c.classId} className="ds-check">
                 <input type="checkbox" name="course" value={c.classId} />
@@ -164,11 +171,11 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
       {isDuplicatePc && (
         <>
           <div className="pp-field">
-            <span className="ds-label">
+            <span className="ds-label" id="ex-case-label">
               어떤 경우인가요
               <Req />
             </span>
-            <div className="mp-choices">
+            <div className="mp-choices" role="radiogroup" aria-labelledby="ex-case-label" aria-required="true">
               {CASE_TYPES.map((c) => (
                 <label key={c} className="ds-check">
                   <input type="radio" name="case-type" value={c} className="ds-radio" checked={caseType === c} onChange={() => setCaseType(c)} />
@@ -177,6 +184,9 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
               ))}
             </div>
             {caseType && <p className="pp-note ds-mt-4">필요한 서류: {CASE_DOCS[caseType]}</p>}
+            <p className="pp-note ds-mt-4">
+              수강이 막힌 그 PC · 인터넷에서 신청해 주세요. 지금 접속한 인터넷 주소가 함께 저장되고, 승인되면 그 주소에서 수강할 수 있습니다.
+            </p>
           </div>
           <div className="pp-field">
             <label className="ds-label" htmlFor="ex-partner">
@@ -189,11 +199,11 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
 
       {isAbsence ? (
         <div className="pp-field">
-          <span className="ds-label">
+          <span className="ds-label" id="ex-absence-label">
             공결 사유
             <Req />
           </span>
-          <div className="mp-choices mp-choices--column">
+          <div className="mp-choices mp-choices--column" role="radiogroup" aria-labelledby="ex-absence-label">
             {absenceReasons.map((r, i) => (
               <label key={r} className="ds-check">
                 <input type="radio" name="absence-reason" value={r} className="ds-radio" defaultChecked={i === 0} />
@@ -208,7 +218,7 @@ export default function ExceptionForm({ type, classes }: { type: ExceptionType; 
             예외 사유
             <Req />
           </label>
-          <input id="ex-reason" name="reason" className="ds-input" maxLength={EXCEPTION_REASON_MAX} />
+          <input id="ex-reason" name="reason" className="ds-input" maxLength={EXCEPTION_REASON_MAX} aria-required="true" />
         </div>
       )}
 

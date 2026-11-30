@@ -35,9 +35,12 @@ export async function createException(x: NewException): Promise<number> {
       .input("m", sql.Int, x.memberId)
       .input("kind", sql.NVarChar(20), x.kind)
       .input("content", sql.NVarChar(2000), x.content)
+      .input("start", sql.Date, x.startDate)
+      .input("end", sql.Date, x.endDate)
       .input("sec", sql.Int, REPEAT_SECONDS).query<{ id: number }>(`
         SELECT TOP 1 exception_id AS id FROM dbo.member_exceptions WITH (UPDLOCK, HOLDLOCK)
-        WHERE member_id = @m AND kind = @kind AND content = @content AND created_at > DATEADD(SECOND, -@sec, SYSDATETIME())
+        WHERE member_id = @m AND kind = @kind AND content = @content AND start_date = @start AND end_date = @end
+          AND created_at > DATEADD(SECOND, -@sec, SYSDATETIME())
         ORDER BY exception_id DESC`);
     if (dup.recordset[0]) {
       await tx.commit();

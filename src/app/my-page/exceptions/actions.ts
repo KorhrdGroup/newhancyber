@@ -2,7 +2,7 @@
 
 import { headers } from "next/headers";
 import type { ExceptionType } from "@/components/my-page/myPageDataA";
-import { absenceProofs, absenceReasons } from "@/components/my-page/myPageDataA";
+import { absenceProofs, absenceReasons, EXCEPTION_WEEKS } from "@/components/my-page/myPageDataA";
 import { isDbConfigured } from "@/lib/db/client";
 import { createException, listMyExceptionClasses } from "@/lib/db/exceptions";
 import {
@@ -103,7 +103,8 @@ export async function applyException(formData: FormData): Promise<ExceptionApply
     reason = String(formData.get("absence-reason") ?? "");
     if (!absenceReasons.includes(reason)) return fail("공결 사유를 골라 주세요.", "absence-reason");
   } else {
-    reason = text(formData, "reason", EXCEPTION_REASON_MAX);
+    // 한 줄 칸 — 줄바꿈을 넣어 가짜 「과목:」 줄을 만들지 못하게 한 줄로 편다
+    reason = text(formData, "reason", EXCEPTION_REASON_MAX).replace(/\s*\n\s*/g, " ");
     if (!reason) return fail("예외 사유를 적어 주세요.", "reason");
     if (reason.length > EXCEPTION_REASON_MAX) return fail(`예외 사유는 ${EXCEPTION_REASON_MAX}자 이하로 적어 주세요.`, "reason");
   }
@@ -114,9 +115,21 @@ export async function applyException(formData: FormData): Promise<ExceptionApply
   if (!isYmd(startDate)) return fail("신청 기간 시작일을 골라 주세요.", "start");
   if (!isYmd(endDate)) return fail("신청 기간 종료일을 골라 주세요.", "end");
   if (startDate > endDate) return fail("신청 기간 종료일이 시작일보다 앞이에요.", "end");
+  // 엉뚱한 해를 막는다 — 오늘(한국 날짜) 앞뒤 1년 안. 중복 PC 는 이 기간이 승인 뒤 허용 기간이 된다
+  const today = new Date(Date.now() + 9 * 3600 * 1000);
+  const ymd = (d: Date) => d.toISOString().slice(0, 10);
+  const lo = ymd(new Date(today.getTime() - 366 * 86400 * 1000));
+  const hi = ymd(new Date(today.getTime() + 366 * 86400 * 1000));
+  if (startDate < lo || endDate > hi) return fail("신청 기간은 오늘부터 앞뒤 1년 안에서 골라 주세요.", "start");
 
   // 주차 (공결 신청서)
-  const weeks = type === "absence" ? [...new Set(formData.getAll("week").map(String))].filter((w) => /^\d{1,2}주차$/.test(w)) : [];
+  const weeks =
+    type === "absence"
+      ? [...new Set(formData.getAll("week").map(String))].filter((w) => {
+          const n = Number(/^(\d{1,2})주차$/.exec(w)?.[1]);
+          return n >= 1 && n <= EXCEPTION_WEEKS;
+        })
+      : [];
   if (type === "absence" && weeks.length === 0) return fail("신청할 주차를 하나 이상 골라 주세요.", "week");
 
   // 중복 PC 등록 — 경우 · 함께 쓰는 사람 · 지금 IP
