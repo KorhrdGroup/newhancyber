@@ -1,24 +1,28 @@
 "use client";
 
-import { useState } from "react";
-import DraftNote from "@/components/common/DraftNote";
+import { useRouter } from "next/navigation";
+import { useMemo, useState, useTransition } from "react";
+import { applyException } from "@/app/my-page/exceptions/actions";
 import FileField from "@/components/common/FileField";
-import { checkUserUpload, USER_UPLOAD_ACCEPT, USER_UPLOAD_NOTE } from "@/lib/upload";
+import type { ExceptionClassOption } from "@/lib/db/exceptions";
 import {
-  absenceKinds,
-  absenceProofs,
-  absenceReasons,
-  EXCEPTION_WEEKS,
-  exceptionHalves,
-  exceptionLabels,
-  exceptionRounds,
-  exceptionTermStart,
-  exceptionYears,
-  type ExceptionType,
-} from "../myPageDataA";
+  CASE_DOCS,
+  CASE_TYPES,
+  checkExceptionFile,
+  EXCEPTION_FILE_ACCEPT,
+  EXCEPTION_FILE_NOTE,
+  EXCEPTION_REASON_MAX,
+  PARTNER_ID_MAX,
+} from "@/lib/exceptionOptions";
+import { absenceKinds, absenceProofs, absenceReasons, EXCEPTION_WEEKS, exceptionLabels, type ExceptionType } from "../myPageDataA";
 
 const WEEKS = Array.from({ length: EXCEPTION_WEEKS }, (_, i) => i + 1);
 
+/** YYYY-MM-DD 를 날짜로 (시간대 영향 없이 그 날짜 그대로) */
+const fromYmd = (v: string) => {
+  const [y, m, d] = v.split("-").map(Number);
+  return new Date(y, m - 1, d);
+};
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
 /** 주차 칩 아래 짧은 날짜 (M/D) */
 const toShort = (d: Date) => `${d.getMonth() + 1}/${d.getDate()}`;
@@ -28,39 +32,71 @@ const Req = () => <span className="mp-req">*</span>;
 
 /**
  * U31 각종 예외 신청서 — 원본 /stdMng/exception.asp(공인인증서·중복 PC), absentApply.asp(공결 및 추가시험) 와 같은 칸.
- * 공통: 학기 구분 → 신청 과목 → 증빙서류. 공인인증서·중복 PC 는 예외 사유·신청 기간, 공결은 신청 종류·공결 사유·주차가 붙는다.
+ * 학기는 그 회원이 수강한 학기 한 칸으로 고른다(사용자 결정 11/30 — 옛 연도 · 학기 · 기수 세 칸 대신).
+ * 저장은 서버 액션(src/app/my-page/exceptions/actions.ts) → 관리자 「예외처리 관리」. 안내는 화면 안에(alert 쓰지 않음).
  */
-export default function ExceptionForm({ type, courses }: { type: ExceptionType; courses: { id: string; title: string }[] }) {
-  const [year, setYear] = useState("");
-  const [half, setHalf] = useState("");
-  const [round, setRound] = useState("");
+export default function ExceptionForm({ type, classes }: { type: ExceptionType; classes: ExceptionClassOption[] }) {
+  const router = useRouter();
+  const [semesterId, setSemesterId] = useState("");
   const [weeks, setWeeks] = useState<number[]>([]);
+  const [caseType, setCaseType] = useState<(typeof CASE_TYPES)[number] | "">("");
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, startTransition] = useTransition();
   const isAbsence = type === "absence";
-  const termChosen = Boolean(year && half && round);
-  const termStart = termChosen ? exceptionTermStart(year, half, round) : null;
-  /** 학기 구분을 다 고르기 전에는 주차를 고를 수 없다 (주차 날짜가 학기에 따라 달라서) */
-  const pickedWeeks = termChosen ? weeks : [];
-  /** n주차의 월요일~일요일 */
-  const weekRange = (start: Date, n: number) => {
-    const from = addDays(start, (n - 1) * 7);
+  const isDuplicatePc = type === "duplicate-pc";
+
+  // 학기 목록 (수강한 학기, 최근 것부터) · 고른 학기의 과목
+  const semesters = useMemo(() => {
+    const seen = new Map<number, { semesterId: number; semester: string; studyStart: string }>();
+    for (const c of classes) if (!seen.has(c.semesterId)) seen.set(c.semesterId, c);
+    return [...seen.values()];
+  }, [classes]);
+  const chosen = semesters.find((s) => String(s.semesterId) === semesterId) ?? null;
+  const courses = chosen ? classes.filter((c) => c.semesterId === chosen.semesterId) : [];
+  /** 학기를 고르기 전에는 주차를 고를 수 없다 (주차 날짜가 학기 시작일에 따라 달라서) */
+  const pickedWeeks = chosen ? weeks : [];
+  const weekRange = (n: number) => {
+    if (!chosen) return null;
+    const from = addDays(fromYmd(chosen.studyStart), (n - 1) * 7);
     return { from, to: addDays(from, 6) };
   };
-
   const toggleWeek = (n: number) =>
     setWeeks(weeks.includes(n) ? weeks.filter((w) => w !== n) : [...weeks, n].sort((a, b) => a - b));
 
-  const submit = (e: React.FormEvent) => {
+  const submit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!termChosen) {
-      alert("학기 구분(연도, 학기, 기수)을 선택해 주세요.");
-      return;
-    }
-    // TODO: API 예외 신청 등록 (학기, 과목, 사유, 기간·주차, 증빙 파일)
-    alert(`${exceptionLabels[type]} 신청 API 연동 전입니다.`);
+    if (pending) return;
+    const form = e.currentTarget;
+    if (!chosen) return setMessage({ ok: false, text: "학기를 골라 주세요." });
+    if (isAbsence && pickedWeeks.length === 0) return setMessage({ ok: false, text: "신청할 주차를 하나 이상 골라 주세요." });
+    const data = new FormData(form);
+    setMessage(null);
+    startTransition(async () => {
+      try {
+        const result = await applyException(data);
+        if (result.needLogin) {
+          router.push(`/member/login?next=${encodeURIComponent(window.location.pathname)}`);
+          return;
+        }
+        setMessage({ ok: result.ok, text: result.message });
+        if (result.ok) {
+          router.push("/my-page/exceptions/results");
+        } else if (result.field) {
+          form.querySelector<HTMLElement>(`[name="${result.field}"]`)?.focus();
+        }
+      } catch {
+        setMessage({ ok: false, text: "지금은 신청을 받을 수 없어요. 잠시 뒤 다시 시도해 주세요." });
+      }
+    });
   };
 
+  if (classes.length === 0) {
+    return <p className="cr-empty">수강한 과목이 없어 신청할 수 없어요. 수강신청을 한 뒤 이용해 주세요.</p>;
+  }
+
   return (
-    <form onSubmit={submit} className="pp-box mp-form">
+    <form onSubmit={submit} className="pp-box mp-form" noValidate>
+      <input type="hidden" name="type" value={type} />
       <div className="mp-form-head">
         <h3 className="pp-box-title">{exceptionLabels[type]} 신청</h3>
         <p className="pp-note">
@@ -74,7 +110,7 @@ export default function ExceptionForm({ type, courses }: { type: ExceptionType; 
           <div className="mp-choices">
             {absenceKinds.map((k, i) => (
               <label key={k} className="ds-check">
-                <input type="radio" name="absence-kind" className="ds-radio" defaultChecked={i === 0} />
+                <input type="radio" name="absence-kind" value={k} className="ds-radio" defaultChecked={i === 0} />
                 {k}
               </label>
             ))}
@@ -83,30 +119,27 @@ export default function ExceptionForm({ type, courses }: { type: ExceptionType; 
       )}
 
       <div className="pp-field">
-        <span className="ds-label">
-          학기 구분
+        <label className="ds-label" htmlFor="ex-semester">
+          학기
           <Req />
-        </span>
-        <div className="mp-term">
-          <select className="ds-select" aria-label="연도" value={year} onChange={(e) => setYear(e.target.value)}>
-            <option value="">연도</option>
-            {exceptionYears.map((y) => (
-              <option key={y}>{y}</option>
-            ))}
-          </select>
-          <select className="ds-select" aria-label="학기" value={half} onChange={(e) => setHalf(e.target.value)}>
-            <option value="">학기</option>
-            {exceptionHalves.map((h) => (
-              <option key={h}>{h}</option>
-            ))}
-          </select>
-          <select className="ds-select" aria-label="기수" value={round} onChange={(e) => setRound(e.target.value)}>
-            <option value="">기수</option>
-            {exceptionRounds.map((r) => (
-              <option key={r}>{r}</option>
-            ))}
-          </select>
-        </div>
+        </label>
+        <select
+          id="ex-semester"
+          name="semester"
+          className="ds-select"
+          value={semesterId}
+          onChange={(e) => {
+            setSemesterId(e.target.value);
+            setWeeks([]);
+          }}
+        >
+          <option value="">학기 선택</option>
+          {semesters.map((s) => (
+            <option key={s.semesterId} value={s.semesterId}>
+              {s.semester}
+            </option>
+          ))}
+        </select>
       </div>
 
       <div className="pp-field">
@@ -114,20 +147,45 @@ export default function ExceptionForm({ type, courses }: { type: ExceptionType; 
           신청 과목
           <Req />
         </span>
-        {termChosen ? (
-          // TODO: API 고른 학기의 수강 과목 조회
+        {chosen ? (
           <div className="mp-choices">
             {courses.map((c) => (
-              <label key={c.id} className="ds-check">
-                <input type="checkbox" name="course" value={c.id} />
-                {c.title}
+              <label key={c.classId} className="ds-check">
+                <input type="checkbox" name="course" value={c.classId} />
+                {c.label}
               </label>
             ))}
           </div>
         ) : (
-          <p className="mp-empty-field">연도, 학기, 기수를 먼저 선택하면 수강 과목이 나옵니다.</p>
+          <p className="mp-empty-field">학기를 먼저 선택하면 수강 과목이 나옵니다.</p>
         )}
       </div>
+
+      {isDuplicatePc && (
+        <>
+          <div className="pp-field">
+            <span className="ds-label">
+              어떤 경우인가요
+              <Req />
+            </span>
+            <div className="mp-choices">
+              {CASE_TYPES.map((c) => (
+                <label key={c} className="ds-check">
+                  <input type="radio" name="case-type" value={c} className="ds-radio" checked={caseType === c} onChange={() => setCaseType(c)} />
+                  {c}
+                </label>
+              ))}
+            </div>
+            {caseType && <p className="pp-note ds-mt-4">필요한 서류: {CASE_DOCS[caseType]}</p>}
+          </div>
+          <div className="pp-field">
+            <label className="ds-label" htmlFor="ex-partner">
+              함께 쓰는 사람 아이디
+            </label>
+            <input id="ex-partner" name="partner" className="ds-input" maxLength={PARTNER_ID_MAX} placeholder="같은 PC · 인터넷을 함께 쓰는 학습자의 아이디 (알면)" />
+          </div>
+        </>
+      )}
 
       {isAbsence ? (
         <div className="pp-field">
@@ -138,7 +196,7 @@ export default function ExceptionForm({ type, courses }: { type: ExceptionType; 
           <div className="mp-choices mp-choices--column">
             {absenceReasons.map((r, i) => (
               <label key={r} className="ds-check">
-                <input type="radio" name="absence-reason" className="ds-radio" defaultChecked={i === 0} />
+                <input type="radio" name="absence-reason" value={r} className="ds-radio" defaultChecked={i === 0} />
                 {r}
               </label>
             ))}
@@ -150,7 +208,7 @@ export default function ExceptionForm({ type, courses }: { type: ExceptionType; 
             예외 사유
             <Req />
           </label>
-          <input id="ex-reason" className="ds-input" />
+          <input id="ex-reason" name="reason" className="ds-input" maxLength={EXCEPTION_REASON_MAX} />
         </div>
       )}
 
@@ -160,32 +218,21 @@ export default function ExceptionForm({ type, courses }: { type: ExceptionType; 
           <Req />
         </span>
         <div className="pp-row mp-dates">
-          <input type="date" className="ds-input" aria-label="시작일" />
+          <input type="date" name="start" className="ds-input" aria-label="시작일" />
           <span>~</span>
-          <input type="date" className="ds-input" aria-label="종료일" />
+          <input type="date" name="end" className="ds-input" aria-label="종료일" />
         </div>
         {isAbsence && (
           <>
-            <DraftNote>
-              원본에는 주차별 날짜가 없어 임시로 계산해 표시했습니다(1학기 3월·2학기 9월 첫 월요일부터 한 주씩, 기수마다
-              2주 늦춤). 실제 학기·기수별 주차 날짜와 주차 수(원본 강의실 출석은 15주, 신청서는 16주차)를 확인해야 합니다.
-            </DraftNote>
             <p className="pp-note mp-weeks-hint">
-              {termChosen ? "신청할 주차를 모두 골라 주세요." : "학기 구분(연도, 학기, 기수)을 먼저 선택하면 주차를 고를 수 있습니다."}
+              {chosen ? "신청할 주차를 모두 골라 주세요. (학기 시작일부터 한 주씩)" : "학기를 먼저 선택하면 주차를 고를 수 있습니다."}
             </p>
             <div className="mp-weeks" role="group" aria-label="신청 주차">
               {WEEKS.map((n) => {
                 const on = pickedWeeks.includes(n);
-                const range = termStart ? weekRange(termStart, n) : null;
+                const range = weekRange(n);
                 return (
-                  <button
-                    key={n}
-                    type="button"
-                    className="mp-week"
-                    aria-pressed={on}
-                    disabled={!termChosen}
-                    onClick={() => toggleWeek(n)}
-                  >
+                  <button key={n} type="button" className="mp-week" aria-pressed={on} disabled={!chosen} onClick={() => toggleWeek(n)}>
                     <span className="mp-week-name">{n}주차</span>
                     {range && (
                       <span className="mp-week-date">
@@ -213,20 +260,26 @@ export default function ExceptionForm({ type, courses }: { type: ExceptionType; 
           증빙서류 업로드
         </label>
         {isAbsence && (
-          <select className="ds-select mp-proof" aria-label="증빙서류 종류" defaultValue="">
+          <select name="proof" className="ds-select mp-proof" aria-label="증빙서류 종류" defaultValue="">
             <option value="">증빙서류 선택</option>
             {absenceProofs.map((p) => (
               <option key={p}>{p}</option>
             ))}
           </select>
         )}
-        <FileField id="ex-file" accept={USER_UPLOAD_ACCEPT} validate={checkUserUpload} />
-        <p className="pp-note ds-mt-4">{USER_UPLOAD_NOTE}</p>
+        <FileField id="ex-file" name="file" accept={EXCEPTION_FILE_ACCEPT} validate={checkExceptionFile} />
+        <p className="pp-note ds-mt-4">{EXCEPTION_FILE_NOTE}</p>
       </div>
 
+      {message && (
+        <p className={message.ok ? "pp-note" : "ds-text-danger"} role={message.ok ? "status" : "alert"}>
+          {message.text}
+        </p>
+      )}
+
       <div className="pp-actions">
-        <button type="submit" className="ds-btn ds-btn--primary ds-btn--lg">
-          신청하기
+        <button type="submit" className="ds-btn ds-btn--primary ds-btn--lg" disabled={pending}>
+          {pending ? "신청 중…" : "신청하기"}
         </button>
       </div>
     </form>
