@@ -2357,21 +2357,21 @@ main {
 }
 
 @media (max-width: 480px) {
-  /* 바닥에서 띄운 흰 알약 — 전화상담 · 카톡상담 · 장바구니 (2026-11-24 시안 2) */
   .mobile-bottom-floating-menu {
     position: fixed;
-    left: 16px;
-    right: 16px;
-    bottom: calc(16px + env(safe-area-inset-bottom));
-    z-index: 9999;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    max-width: 448px;
-    height: 56px;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    width: 100%;
+    max-width: 480px;
     margin: 0 auto;
-    border-radius: var(--radius-full);
-    background-color: var(--color-bg-default);
-    box-shadow: 0 6px 20px rgba(15, 40, 90, 0.18);
+    background-color: #ffffff;
+    border-top: 1px solid #e5e5e5;
+    z-index: 9999;
+    box-sizing: border-box;
   }
 
   .mobile-bottom-floating-menu.hidden {
@@ -2379,54 +2379,52 @@ main {
   }
 
   .mobile-floating-btn {
-    position: relative;
     display: flex;
+    flex-direction: row;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-width: 0;
-    color: var(--color-text-strong);
+    gap: var(--space-8);
+    flex: 1;
+    padding: 8px;
+    height: 80px;
     text-decoration: none;
+    transition: background-color 0.2s;
   }
 
-  /* 칸 사이 세로 구분선 */
-  .mobile-floating-btn + .mobile-floating-btn::before {
-    content: "";
-    position: absolute;
-    top: 18px;
-    bottom: 18px;
-    left: 0;
-    width: 1px;
-    background-color: var(--color-border-subtle);
+  .mobile-floating-btn-phone {
+    background-color: #03c75a;
+  }
+
+  .mobile-floating-btn-kakao {
+    background-color: #fee500;
+  }
+
+  .mobile-floating-btn-cart {
+    background-color: #3f7efb;
   }
 
   .mobile-floating-icon {
-    display: flex;
-    flex-shrink: 0;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 28px;
-    border-radius: 50%;
-    background-color: var(--color-bg-brand-soft);
-    color: var(--color-icon-brand);
-  }
-
-  .mobile-floating-icon svg {
-    width: 16px;
-    height: 16px;
-  }
-
-  .mobile-floating-btn-kakao .mobile-floating-icon {
-    background-color: var(--color-bg-kakao);
-    color: var(--color-text-kakao);
+    width: 24px;
+    height: 24px;
+    object-fit: contain;
   }
 
   .mobile-floating-text {
-    font-size: 15px;
-    font-weight: 700;
+    font-size: 20px;
+    color: #ffffff;
+    font-weight: 600;
     line-height: 1;
-    white-space: nowrap;
+  }
+
+  .mobile-floating-btn-kakao .mobile-floating-text {
+    color: #000000;
+  }
+}
+
+/* 아주 좁은 폰(320px)에서 글자가 두 줄로 꺾이지 않게 */
+@media (max-width: 340px) {
+  .mobile-floating-text {
+    font-size: 16px;
   }
 }
 
@@ -2517,7 +2515,9 @@ main {
   .mobile-logo {
     display: flex;
     align-items: center;
-    min-width: 0;
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
     text-decoration: none;
     color: inherit;
   }
@@ -2528,15 +2528,33 @@ main {
     object-fit: contain;
   }
 
-  .mobile-login-btn {
-    display: block;
-    font-size: 18px;
-    color: #010101;
-    text-decoration: none;
-    font-weight: 600;
-    margin: 0;
-    white-space: nowrap;
+  /* 로그인은 파랑, 로그아웃은 흰 버튼 (로그인 확인 중인 빈 자리 span 은 안 보임) */
+  a.mobile-login-btn,
+  button.mobile-login-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
     flex-shrink: 0;
+    height: var(--size-control-sm);
+    margin: 0;
+    padding: 0 var(--space-12);
+    border: 1px solid transparent;
+    border-radius: var(--radius-6);
+    background: var(--color-bg-brand);
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--color-text-inverse);
+    text-decoration: none;
+    white-space: nowrap;
+    box-sizing: border-box;
+    cursor: pointer;
+  }
+
+  button.mobile-login-btn {
+    border-color: var(--color-border-default);
+    background: var(--color-bg-default);
+    color: var(--color-text-strong);
   }
 
   .mobile-nav {
@@ -3528,12 +3546,9 @@ main {
     background-color: #ffffff;
   }
 
-  /* 모바일 소셜 섹션 */
+  /* 모바일 소셜 섹션 — 휴대폰에서는 가림 */
   .mobile-social-section {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 20px 0;
+    display: none;
   }
 
   .mobile-footer-social {
@@ -3619,8 +3634,13 @@ main {
     border-top: 1px solid #d9d9d9;
     width: 100%;
     background-color: #f9f9f9;
-    margin-bottom: 90px;
     box-sizing: border-box;
+  }
+
+  /* 메인: 하단 바(81px) 자리를 회색 바탕으로 채워 바 위에 흰 틈이 안 남게 */
+  .mobile-social-footer-section .mobile-footer-links {
+    padding-bottom: calc(32px + 81px);
+    min-height: calc(96px + 81px);
   }
 
   .mobile-footer-links2 {
@@ -3941,17 +3961,10 @@ button.page-tab { border-width: 0 0 2px; border-style: solid; border-color: tran
   color: #007bff;
 }
 
-button.mobile-login-btn,
 button.mobile-sidebar-login-btn {
   border: 0;
   font-family: inherit;
   cursor: pointer;
-}
-
-/* 머리말의 「로그아웃」은 「로그인」 링크처럼 글씨만 */
-button.mobile-login-btn {
-  padding: 0;
-  background: none;
 }
 
 /* 휴대폰 페이지 제목: 예전 파란 띠 → 흰 바탕 큰 제목 (2026-11-24, 마이페이지·FAQ 제목과 같은 모양).

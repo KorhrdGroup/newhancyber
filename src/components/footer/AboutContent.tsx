@@ -56,6 +56,9 @@ const features = [
   },
 ];
 
+/** 모바일 화면의 장학제도 자리 — 장학제도 주소로 들어오면 AboutTabs 가 여기로 내려 준다 */
+export const MOBILE_SCHOLARSHIP_ID = "m-scholarship";
+
 /** 주소 · 전화번호 */
 function DirectionsInfo() {
   return (
@@ -76,7 +79,7 @@ function DirectionsInfo() {
 
 const MapImage = () => <img src={`${IMG}/about-map-uijeongbu.png`} alt="한평생원격교육원 위치 지도" className="about-map" />;
 
-/** 모바일 전용: 비전·교육 이념·미션·오시는 길을 한 화면에 */
+/** 모바일 전용: 비전·교육 이념·미션·장학제도·오시는 길을 한 화면에 */
 export function MobileAboutContent() {
   return (
     <div className="mobile-about-content mobile-only">
@@ -101,6 +104,10 @@ export function MobileAboutContent() {
       </section>
       <section className="about-m-section">
         <p className="about-lead-box">{MISSION}</p>
+      </section>
+      <section id={MOBILE_SCHOLARSHIP_ID} className="about-m-section">
+        <h2 className="about-m-title">장학제도</h2>
+        <ScholarshipTable />
       </section>
       <section className="about-m-section">
         <h2 className="about-m-title">한평생원격교육원 오시는 길</h2>
@@ -197,77 +204,84 @@ export function FeaturesTab() {
   );
 }
 
+/** 장학제도 표 (데스크톱 탭 · 모바일 화면 함께 씀) */
+function ScholarshipTable() {
+  return (
+    <div className="lx-table-scroll">
+      <table className="ds-table lx-table about-scholarship-table">
+        <colgroup>
+          <col className="about-col-item" />
+          <col className="about-col-grade" />
+          <col className="about-col-benefit" />
+          <col />
+        </colgroup>
+        <thead>
+          <tr>
+            <th colSpan={2}>장학 항목</th>
+            <th>혜택</th>
+            <th>조건 및 제출서류</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="rowgroup" rowSpan={3}>
+              성적장학금
+            </th>
+            <td>최우수(1명)</td>
+            <td>30만원</td>
+            <td rowSpan={3} className="is-left">
+              <ul className="about-cell-list">
+                <li>한 학기 5과목 이상 수강자</li>
+                <li>과락이 없으며, 전 과목 평점 3.0 이상자</li>
+                <li>제출서류 : 수강후기</li>
+              </ul>
+              <p className="about-cell-note">※ 동점자 장학금 지급 우선순위</p>
+              <p className="about-cell-note">1) 정기평가 고득점자</p>
+              <p className="about-cell-note">2) 다수 과목 수강자</p>
+            </td>
+          </tr>
+          <tr>
+            <td>우수(1명)</td>
+            <td>20만원</td>
+          </tr>
+          <tr>
+            <td>장려(1명)</td>
+            <td>10만원</td>
+          </tr>
+          <tr>
+            <th scope="row" colSpan={2}>
+              국가유공자 본인 및 자녀
+            </th>
+            <td>전액면제</td>
+            <td className="is-left">
+              대학수업료 면제자 등 증명서 원본
+              <br />
+              (자녀는 가족관계증명서 추가)
+            </td>
+          </tr>
+          <tr>
+            <th scope="row" colSpan={2}>
+              기초생활수급자
+            </th>
+            <td>50%</td>
+            <td className="is-left">
+              기초생활수급자 증명서 원본
+              <br />
+              (최근 1개월 내 발급본)
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 /** 장학제도 탭 */
 export function ScholarshipTab() {
   return (
     <section className="about-section">
       <h2 className="lx-section-title">장학제도</h2>
-      <div className="lx-table-scroll">
-        <table className="ds-table lx-table about-scholarship-table">
-          <colgroup>
-            <col className="about-col-item" />
-            <col className="about-col-grade" />
-            <col className="about-col-benefit" />
-            <col />
-          </colgroup>
-          <thead>
-            <tr>
-              <th colSpan={2}>장학 항목</th>
-              <th>혜택</th>
-              <th>조건 및 제출서류</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <th scope="rowgroup" rowSpan={3}>
-                성적장학금
-              </th>
-              <td>최우수(1명)</td>
-              <td>30만원</td>
-              <td rowSpan={3} className="is-left">
-                <ul className="about-cell-list">
-                  <li>한 학기 5과목 이상 수강자</li>
-                  <li>과락이 없으며, 전 과목 평점 3.0 이상자</li>
-                  <li>제출서류 : 수강후기</li>
-                </ul>
-                <p className="about-cell-note">※ 동점자 장학금 지급 우선순위</p>
-                <p className="about-cell-note">1) 정기평가 고득점자</p>
-                <p className="about-cell-note">2) 다수 과목 수강자</p>
-              </td>
-            </tr>
-            <tr>
-              <td>우수(1명)</td>
-              <td>20만원</td>
-            </tr>
-            <tr>
-              <td>장려(1명)</td>
-              <td>10만원</td>
-            </tr>
-            <tr>
-              <th scope="row" colSpan={2}>
-                국가유공자 본인 및 자녀
-              </th>
-              <td>전액면제</td>
-              <td className="is-left">
-                대학수업료 면제자 등 증명서 원본
-                <br />
-                (자녀는 가족관계증명서 추가)
-              </td>
-            </tr>
-            <tr>
-              <th scope="row" colSpan={2}>
-                기초생활수급자
-              </th>
-              <td>50%</td>
-              <td className="is-left">
-                기초생활수급자 증명서 원본
-                <br />
-                (최근 1개월 내 발급본)
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <ScholarshipTable />
     </section>
   );
 }
