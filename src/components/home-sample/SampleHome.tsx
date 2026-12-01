@@ -553,7 +553,8 @@ function Essentials() {
             <li key={card.alt}>
               <Link href={card.href} {...(card.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
                 <img src={`${IMG}/main/check/${card.icon}`} alt="" />
-                <span>{card.label.replace("\n", " ")}</span>
+                <span className={card.mobileLabel && "sh-essential-full"}>{card.label.replace("\n", " ")}</span>
+                {card.mobileLabel && <span className="sh-essential-short">{card.mobileLabel}</span>}
               </Link>
             </li>
           ))}

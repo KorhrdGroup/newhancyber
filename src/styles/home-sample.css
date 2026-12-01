@@ -479,6 +479,7 @@
 .sh-essential-grid img { width: 56px; height: 56px; object-fit: contain; }
 /* 이름 칸은 늘 두 줄 높이 — 한 줄 이름은 그 안에서 위아래 가운데, 두 줄 이름과 아랫선이 맞는다 */
 .sh-essential-grid span { display: flex; align-items: center; justify-content: center; min-height: 2.5em; line-height: 1.25; }
+.sh-essential-grid .sh-essential-short { display: none; } /* 휴대폰에서만 */
 
 /* ---------- 9. 맨 아래 띠 — 왜 한평생일까요 (탭 3개, 화면 폭 꽉 찬 남색 띠 · 안쪽은 본문 폭) ---------- */
 .sh-why {
@@ -671,9 +672,8 @@ body:has(.sh-main) .floating-right { transition: opacity 0.2s, visibility 0.2s; 
   .sh-infobar-item { gap: 12px; padding: 16px; }
   .sh-infobar-item img { width: 32px; height: 32px; }
   .sh-infobar-title { font-size: 15px; }
-  /* 폰: 줄이 들쭉날쭉 접히지 않게 한 줄에 하나씩 (구분선은 뺀다) */
-  .sh-infobar-list { flex-direction: column; align-items: flex-start; gap: 2px; font-size: 13px; }
-  .sh-infobar-list li + li::before { display: none; }
+  /* 휴대폰: 제목만 */
+  .sh-infobar-list { display: none; }
 
   .sh-notice-row { grid-template-columns: minmax(0, 1fr); gap: var(--space-24); }
   .sh-notice-tab { height: 32px; padding: 0 12px; font-size: 14px; }
@@ -698,10 +698,12 @@ body:has(.sh-main) .floating-right { transition: opacity 0.2s, visibility 0.2s; 
   .sh-essential { margin-top: 40px; padding: 32px 0 40px; }
   .sh-essential-inner { padding: 0 16px; }
   .sh-essential-grid { gap: 8px; }
-  .sh-essential-grid a { padding: 14px 4px; font-size: 12px; }
+  .sh-essential-grid a { padding: 18px 4px 12px; font-size: 12px; }
   .sh-essential-grid img { width: 40px; height: 40px; }
-  /* 휴대폰은 칸이 좁아 가장 긴 이름이 세 줄 → 이름 칸을 세 줄 높이로 잡아 위아래 줄 카드 높이를 맞춘다 */
-  .sh-essential-grid span { min-height: 3.75em; }
+  /* 휴대폰: 이름 칸은 두 줄 높이, 첫 줄을 아이콘 바로 아래에 맞춘다 (세 줄이 되는 이름은 짧은 이름으로) */
+  .sh-essential-grid span { align-items: flex-start; }
+  .sh-essential-grid .sh-essential-full { display: none; }
+  .sh-essential-grid .sh-essential-short { display: flex; }
 
   .sh-why { padding: 32px 16px; }
   .sh-why-head { margin-bottom: 18px; }

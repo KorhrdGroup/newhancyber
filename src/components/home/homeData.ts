@@ -151,6 +151,8 @@ export interface EssentialCard {
   icon: string;
   href: string;
   external?: boolean;
+  /** 휴대폰에서 쓰는 짧은 이름 (칸이 좁아 세 줄이 되는 것만) */
+  mobileLabel?: string;
   /** 줄바꿈을 데스크톱에서만 적용 */
   desktopOnlyBreak?: boolean;
 }
@@ -163,6 +165,7 @@ export const essentialCards: EssentialCard[] = [
   { label: "자주 하는 질문", alt: "자주 하는 질문", icon: "check005.png", href: "/learning-support/faq" },
   {
     label: "사회복지사 자격증\n신청 가이드",
+    mobileLabel: "자격증 신청 가이드",
     alt: "사회복지사 자격증 신청 가이드",
     icon: "check006.png",
     href: "/learning-support/forms-data-room",

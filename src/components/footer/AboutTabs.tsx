@@ -5,6 +5,7 @@ import {
   DirectionsTab,
   FeaturesTab,
   GreetingTab,
+  MOBILE_SCHOLARSHIP_ID,
   MobileAboutContent,
   PhilosophyTab,
   ScholarshipTab,
@@ -76,6 +77,13 @@ export default function AboutTabs() {
     const top = navRef.current.getBoundingClientRect().top + window.scrollY - 100;
     window.scrollTo({ top, behavior: "smooth" });
   }, [hashTab]);
+
+  // 휴대폰은 탭이 없으므로 장학제도로 들어오면(#tab- · ?tab= 모두) 그 자리로 내린다
+  const linkedTab = hashTab ?? queryTab;
+  useEffect(() => {
+    if (linkedTab !== "scholarship") return;
+    document.getElementById(MOBILE_SCHOLARSHIP_ID)?.scrollIntoView();
+  }, [linkedTab]);
 
   return (
     <>
