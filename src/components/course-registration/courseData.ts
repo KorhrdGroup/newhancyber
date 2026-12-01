@@ -209,8 +209,9 @@ export function sampleRegisterData(): RegisterData {
 export const findCourseByName = (name: string) =>
   courses.find((course) => course.name.replace(/\s/g, "") === name.replace(/\s/g, ""));
 
-/** 맛보기(샘플강의) 팝업 주소 — 원본: /vod/(과목 번호)/pc/1/1.html */
-export const sampleLectureHref = (name: string) => `/popup/sample-lecture/${encodeURIComponent(name)}`;
+/** 맛보기(샘플강의) 팝업 주소 — 원본: /vod/(과목 번호)/pc/1/1.html. DB 는 차수 번호(?c=)로 과목 · 맛보기 영상을 찾는다 */
+export const sampleLectureHref = (name: string, classId?: number | null) =>
+  `/popup/sample-lecture/${encodeURIComponent(name)}${classId ? `?c=${classId}` : ""}`;
 
 export interface CartCourse {
   name: string;

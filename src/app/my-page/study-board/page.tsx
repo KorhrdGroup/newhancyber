@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "학습 공지사항 - 학습 게시�
 /** U28 학습 게시판 — 학습 공지사항. DB: LMS · 교강사 사이트 학습 게시판의 내 수강 차수 글 (src/lib/db/studyBoard.ts). 샘플: myPageDataA */
 export default async function StudyBoardNoticePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
-    <MyPageShell title="학습 게시판" desc="수강 중인 과목의 공지와 학습 자료, 내 1:1 문의를 모아 볼 수 있습니다.">
+    <MyPageShell title="학습 게시판" desc="수강 중인 과목의 공지와 학습 자료, 내 질문과 1:1 문의를 모아 볼 수 있습니다.">
       <PageTabs items={myPageBoardTabs} />
       {isDbConfigured() ? <StudyBoardList kind="notice" basePath="/my-page/study-board" searchParams={await searchParams} /> : <BoardTable kind="notice" />}
     </MyPageShell>

@@ -67,7 +67,8 @@ const todayKst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0
 const isClassClosed = (c: OpenClassRow) => c.status === "마감" || (c.capacity !== null && c.students >= c.capacity);
 
 /** 할인가(sale_price)가 정가보다 낮으면 할인가 */
-const feeOf = (c: OpenClassRow) => (c.salePrice !== null && c.salePrice < c.price ? c.salePrice : c.price);
+/** 실제 금액 — 할인가가 있고 더 싸면 할인가 (관리자 차수 관리 표시와 같다) */
+export const feeOf = (c: { price: number; salePrice: number | null }) => (c.salePrice !== null && c.salePrice < c.price ? c.salePrice : c.price);
 
 function toCourse(c: OpenClassRow, applyStarted: boolean): RegisterCourse {
   // 수강신청 시작 전인 학기는 일정만 보여 주고 아직 담지 못한다

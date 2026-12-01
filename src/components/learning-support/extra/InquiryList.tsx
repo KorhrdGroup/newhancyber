@@ -6,6 +6,8 @@ import "@/styles/learning-extra.css";
 /** 1:1 문의 한 줄 — board_posts.qna (본문 · 답변은 글자 그대로, 줄바꿈만 살려 보인다) */
 export interface Inquiry {
   id: string;
+  /** 제목 앞 작은 글씨 (학습 Q&A 의 과목 · 반) — 1:1 문의는 없음 */
+  tag?: string | null;
   title: string;
   /** 문의일 (YY.MM.DD) */
   date: string;
@@ -13,6 +15,8 @@ export interface Inquiry {
   answer?: {
     date: string;
     body: string;
+    /** 답한 사람 (학습 Q&A 의 「OOO 교강사」 · 「운영팀」) — 1:1 문의는 없음 */
+    by?: string | null;
   };
 }
 
@@ -21,7 +25,15 @@ export interface Inquiry {
  * 내 문의 글과 답변(또는 답변 대기 안내)이 부드럽게 펼쳐진다. 한 번에 하나만 열린다.
  * 관리자 1:1 문의는 첨부가 없어서(관리자 boards.ts files: false) 첨부 칸도 없다.
  */
-export default function InquiryList({ items, emptyText = "남긴 문의가 없습니다." }: { items: Inquiry[]; emptyText?: string }) {
+export default function InquiryList({
+  items,
+  emptyText = "남긴 문의가 없습니다.",
+  waitingText = "담당자가 확인한 뒤 답변을 드립니다.",
+}: {
+  items: Inquiry[];
+  emptyText?: string;
+  waitingText?: string;
+}) {
   const [openId, setOpenId] = useState<string | null>(null);
 
   return (
@@ -46,7 +58,10 @@ export default function InquiryList({ items, emptyText = "남긴 문의가 없�
                   <span className="ds-badge ds-badge--neutral">답변 대기</span>
                 )}
               </span>
-              <span className="ds-accordion-text">{item.title}</span>
+              <span className="ds-accordion-text">
+                {item.tag && <span className="lx-inquiry-tag">{item.tag}</span>}
+                {item.title}
+              </span>
               <span className="lx-inquiry-date">{item.date}</span>
               <img src="/resources/images/ds/select-chevron.svg" alt="" className="ds-accordion-chevron" />
             </button>
@@ -61,7 +76,9 @@ export default function InquiryList({ items, emptyText = "남긴 문의가 없�
                     <section className="lx-answer">
                       <div className="lx-answer-head">
                         <strong>답변</strong>
-                        <span className="lx-post-meta">답변일 {item.answer.date}</span>
+                        <span className="lx-post-meta">
+                          {item.answer.by ? `${item.answer.by} · ` : ""}답변일 {item.answer.date}
+                        </span>
                       </div>
                       <div className="lx-post-body">
                         <p className="lx-article-text">{item.answer.body}</p>
@@ -70,7 +87,7 @@ export default function InquiryList({ items, emptyText = "남긴 문의가 없�
                   ) : (
                     <section className="lx-answer lx-answer--waiting">
                       <p>답변 대기 중입니다.</p>
-                      <p>담당자가 확인한 뒤 답변을 드립니다.</p>
+                      <p>{waitingText}</p>
                     </section>
                   )}
                 </div>

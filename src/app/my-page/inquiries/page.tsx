@@ -19,7 +19,7 @@ export default async function PersonalInquiriesPage() {
   const items = list ? toInquiries(list.rows) : [];
 
   return (
-    <MyPageShell title="학습 게시판" desc="수강 중인 과목의 공지와 학습 자료, 내 1:1 문의를 모아 볼 수 있습니다.">
+    <MyPageShell title="학습 게시판" desc="수강 중인 과목의 공지와 학습 자료, 내 질문과 1:1 문의를 모아 볼 수 있습니다.">
       <PageTabs items={myPageBoardTabs} />
       <div className="lx-board-bar">
         {member && member !== "failed" && !list?.failed ? (

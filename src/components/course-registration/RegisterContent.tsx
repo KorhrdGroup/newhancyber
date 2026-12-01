@@ -320,7 +320,7 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                           {course.fee < course.listPrice && <del>{formatPrice(course.listPrice)}원</del>} {formatPrice(course.fee)}원
                         </td>
                         <td>
-                          <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm" onClick={() => openPopup(sampleLectureHref(course.name))}>
+                          <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm" onClick={() => openPopup(sampleLectureHref(course.name, course.classId))}>
                             샘플강의
                           </button>
                         </td>
@@ -357,7 +357,7 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                       </div>
                       <div className="rg-card-foot">
                         <span className="rg-card-btns">
-                          <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm" onClick={() => openPopup(sampleLectureHref(course.name))}>
+                          <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm" onClick={() => openPopup(sampleLectureHref(course.name, course.classId))}>
                             샘플강의
                           </button>
                           <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm">
