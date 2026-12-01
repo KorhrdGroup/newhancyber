@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import SocialLink from "@/components/common/SocialLink";
-import MobileIcon from "@/components/layout/MobileIcons";
 import { useMobileMenu } from "@/components/layout/MobileMenuContext";
 import { KAKAO_CHANNEL_URL } from "@/lib/contact";
 import { phones, quickMenuLinks, socialLinks } from "./homeData";
@@ -84,25 +83,19 @@ export default function FloatingMenu() {
         </button>
       </div>
 
-      {/* 모바일 아래 바: 바닥에서 띄운 흰 알약 (2026-11-24 시안 2) */}
+      {/* 모바일 아래 바: 바닥에 붙은 초록 · 노랑 · 파랑 세 칸 */}
       <div className={`mobile-bottom-floating-menu${hidden}`}>
         <a href={`tel:${phones.registration}`} className="mobile-floating-btn mobile-floating-btn-phone">
-          <span className="mobile-floating-icon">
-            <MobileIcon name="phone" />
-          </span>
+          <img src="/resources/images/mobile/mobile-phone.png" alt="" className="mobile-floating-icon" />
           <span className="mobile-floating-text">전화상담</span>
         </a>
         <a href={KAKAO_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="mobile-floating-btn mobile-floating-btn-kakao">
-          <span className="mobile-floating-icon">
-            <MobileIcon name="chat" />
-          </span>
+          <img src="/resources/images/mobile/mobile-kakaotalk.png" alt="" className="mobile-floating-icon" />
           <span className="mobile-floating-text">카톡상담</span>
         </a>
         {/* 원본은 href="#" — 장바구니 페이지가 있어 연결 */}
         <Link href="/course-registration/cart" className="mobile-floating-btn mobile-floating-btn-cart">
-          <span className="mobile-floating-icon">
-            <MobileIcon name="cart" />
-          </span>
+          <img src="/resources/images/mobile/mobile-cart.png" alt="" className="mobile-floating-icon" />
           <span className="mobile-floating-text">장바구니</span>
         </Link>
       </div>
