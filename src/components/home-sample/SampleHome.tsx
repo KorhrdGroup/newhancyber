@@ -180,6 +180,7 @@ function TermStrip({ term }: { term: RecruitingTerm | null }) {
   if (!term) return null;
   // 마감이 지나면 '지금 모집 중' 대신 '모집 마감' — DB 는 마감한 학기를 1분 안에 빼고 다음 학기를 보여 준다(그 사이 잠깐만 '모집 마감')
   const closed = dday === "마감";
+  const [, month, day] = term.applyDeadline.slice(0, 10).split("-").map(Number);
 
   return (
     <section className={`sh-term${closed ? " is-closed" : ""}`}>
@@ -214,6 +215,17 @@ function TermStrip({ term }: { term: RecruitingTerm | null }) {
           <dd>{term.studyPeriod}</dd>
         </div>
       </dl>
+      {/* 휴대폰: 위 내용 대신 남은 날 · 마감일 한 줄 (띠 전체가 아래 링크) */}
+      <p className="sh-term-strip">
+        {dday && <em>{closed ? "모집 마감" : dday}</em>}
+        {closed ? (
+          <b>다음 개강 일정 보기</b>
+        ) : (
+          <>
+            수강신청 <b>{month}월 {day}일까지</b>
+          </>
+        )}
+      </p>
       <Link href="/course-registration/register" className="sh-term-go">
         {closed ? "다음 개강 보기" : "수강신청"} <Chevron />
       </Link>
@@ -295,7 +307,7 @@ function Bento() {
       <a href={`tel:${phones.registration}`} className="sh-callcard">
         <span className="sh-callcard-head">
           <PhoneIcon />
-          수강신청 · 학습상담
+          수강신청 <small>과목 · 학습상담</small>
         </span>
         <b className="sh-callcard-num">{phones.registration}</b>
         <CallHours />

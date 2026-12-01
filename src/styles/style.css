@@ -3546,12 +3546,9 @@ main {
     background-color: #ffffff;
   }
 
-  /* 모바일 소셜 섹션 */
+  /* 모바일 소셜 섹션 — 휴대폰에서는 가림 */
   .mobile-social-section {
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    padding: 20px 0;
+    display: none;
   }
 
   .mobile-footer-social {
@@ -3637,8 +3634,13 @@ main {
     border-top: 1px solid #d9d9d9;
     width: 100%;
     background-color: #f9f9f9;
-    margin-bottom: 90px;
     box-sizing: border-box;
+  }
+
+  /* 메인: 하단 바(81px) 자리를 회색 바탕으로 채워 바 위에 흰 틈이 안 남게 */
+  .mobile-social-footer-section .mobile-footer-links {
+    padding-bottom: calc(32px + 81px);
+    min-height: calc(96px + 81px);
   }
 
   .mobile-footer-links2 {
