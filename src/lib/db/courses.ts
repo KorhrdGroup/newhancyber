@@ -1,5 +1,5 @@
 import "server-only";
-import { getPool } from "./client";
+import { getPool, sql } from "./client";
 
 /**
  * 수강신청 화면이 읽는 학기 · 차수 · 과목 — dbo.semesters · classes · courses · course_categories (DB 002 · 005 · 012).
@@ -123,4 +123,49 @@ export async function readCartClasses(classIds: number[]): Promise<CartClassRow[
     LEFT JOIN dbo.course_categories cc ON cc.category_id = co.category_id
     WHERE cl.class_id IN (SELECT TRY_CAST(value AS INT) FROM STRING_SPLIT(@ids, ','))`);
   return r.recordset;
+}
+
+export interface SamplePreviewRow {
+  courseName: string;
+  category: string | null;
+  credit: number | null;
+  bachelorMajors: string | null;
+  associateMajors: string | null;
+  price: number;
+  salePrice: number | null;
+  /** 관리자 과목 관리 「맛보기 주소」 (https, 없으면 null) */
+  previewUrl: string | null;
+  /** 맛보기 주소가 없을 때 쓸 콘텐츠 1주차 1차시 첫 쪽 — 콘텐츠가 「사용」일 때만 (없으면 null) */
+  firstTitle: string | null;
+  firstUrl: string | null;
+}
+
+/**
+ * 맛보기 강의 — 수강신청 · 장바구니의 차수 번호로 과목을 찾는다. 로그인 없이 보는 화면이라 사용 중인 학기 · 차수 · 과목만.
+ * 영상: 과목의 preview_url, 없으면 연결된 콘텐츠(사용 중)의 1주차 가장 앞 차시 · 첫 쪽 (옛 사이트 /vod/과목/pc/1/1.html 과 같은 자리).
+ */
+export async function readSamplePreview(classId: number): Promise<SamplePreviewRow | null> {
+  const pool = await getPool();
+  const r = await pool.request().input("c", sql.Int, classId).query<SamplePreviewRow>(`
+    SELECT co.name AS courseName, cc.name AS category, CAST(co.credit AS INT) AS credit,
+      co.bachelor_majors AS bachelorMajors, co.associate_majors AS associateMajors,
+      cl.price, cl.sale_price AS salePrice, NULLIF(LTRIM(RTRIM(co.preview_url)), N'') AS previewUrl,
+      CASE WHEN fp.pc_url IS NULL THEN NULL ELSE fl.title END AS firstTitle, fp.pc_url AS firstUrl
+    FROM dbo.classes cl
+    JOIN dbo.semesters s ON s.semester_id = cl.semester_id
+    JOIN dbo.courses co ON co.course_id = cl.course_id
+    LEFT JOIN dbo.course_categories cc ON cc.category_id = co.category_id
+    -- 1주차 가장 앞 차시 하나를 먼저 고르고, 그 차시 안에서만 첫 쪽 (차시에 쪽이 없으면 맛보기 없음 — 뒤 차시가 새지 않게)
+    OUTER APPLY (
+      SELECT TOP 1 l.lesson_id, CONCAT(l.week_no, N'주차 ', l.lesson_no, N'차시 · ', l.title) AS title
+      FROM dbo.contents ct
+      JOIN dbo.content_lessons l ON l.content_id = ct.content_id
+      WHERE ct.content_id = co.content_id AND ct.is_active = 1 AND l.week_no = 1
+      ORDER BY l.week_no, l.sort_order, l.lesson_no, l.lesson_id
+    ) fl
+    OUTER APPLY (
+      SELECT TOP 1 p.pc_url FROM dbo.content_pages p WHERE p.lesson_id = fl.lesson_id ORDER BY p.page_no, p.page_id
+    ) fp
+    WHERE cl.class_id = @c AND s.is_active = 1 AND cl.is_active = 1 AND co.is_active = 1`);
+  return r.recordset[0] ?? null;
 }

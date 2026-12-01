@@ -129,12 +129,12 @@ export default function CartContent({ data }: { data: CartData }) {
                         data.source === "sample" && <MajorBadges name={item.name} />
                       )}
                     </span>
-                    {/* TODO: 강의계획서 팝업 · DB 과목의 샘플강의(courses.preview_url) 연결 */}
+                    {/* TODO: 강의계획서 팝업 — 샘플강의는 차수 번호로 DB 맛보기 영상(courses.preview_url)을 연다 */}
                     <span className="ex-cart-links">
                       <button
                         type="button"
                         className="ds-btn ds-btn--ghost ds-btn--sm"
-                        onClick={() => openPopup(sampleLectureHref(item.name))}
+                        onClick={() => openPopup(sampleLectureHref(item.name, item.classId))}
                       >
                         샘플강의
                       </button>

@@ -108,10 +108,11 @@ export const myPageTabs: NavLink[] = [
 
 /* 마이페이지 탭 하나에 묶은 화면들의 작은 탭 */
 
-/** 학습 게시판 (앞의 두 탭은 원본 학습 게시판 탭 이름 그대로. 학습 Q&A 는 2026-11-19 뺌 — 1:1 문의로 충분) */
+/** 학습 게시판 (앞의 세 탭은 원본 학습 게시판 탭 이름 그대로. 학습 Q&A 는 11/19 뺐다가 12/1 다시 넣음 — 교강사 사이트가 답하는 곳, 사용자 결정) */
 export const myPageBoardTabs: NavLink[] = [
   { label: "학습 공지사항", href: "/my-page/study-board" },
   { label: "학습 자료실", href: "/my-page/study-board/materials" },
+  { label: "학습 Q&A", href: "/my-page/study-board/qna" },
   { label: "1:1 문의", href: "/my-page/inquiries" },
 ];
 

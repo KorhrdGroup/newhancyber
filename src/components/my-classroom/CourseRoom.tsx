@@ -94,12 +94,28 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
                 {s.label}
               </PopupButton>
             ))}
-            <TodoButton className="cr-shortcut" label="학습 게시판" message="학습 게시판은">
-              <ShortcutIcon src={`${CB_ICON}/cb-icon-chat-person.png`} />
-            </TodoButton>
-            <TodoButton className="cr-shortcut" label="참고자료" message="참고자료실은">
-              <ShortcutIcon src={`${CB_ICON}/cb-icon-books.png`} />
-            </TodoButton>
+            {isDbRoom ? (
+              <>
+                {/* 학습 게시판 · 자료실은 마이페이지 화면으로 — 이 과목(차수)으로 거른 목록 (학습 Q&A 는 게시판 탭에서) */}
+                <Link href={`/my-page/study-board?c=${course.id}`} className="cr-shortcut">
+                  <ShortcutIcon src={`${CB_ICON}/cb-icon-chat-person.png`} />
+                  학습 게시판
+                </Link>
+                <Link href={`/my-page/study-board/materials?c=${course.id}`} className="cr-shortcut">
+                  <ShortcutIcon src={`${CB_ICON}/cb-icon-books.png`} />
+                  참고자료
+                </Link>
+              </>
+            ) : (
+              <>
+                <TodoButton className="cr-shortcut" label="학습 게시판" message="학습 게시판은">
+                  <ShortcutIcon src={`${CB_ICON}/cb-icon-chat-person.png`} />
+                </TodoButton>
+                <TodoButton className="cr-shortcut" label="참고자료" message="참고자료실은">
+                  <ShortcutIcon src={`${CB_ICON}/cb-icon-books.png`} />
+                </TodoButton>
+              </>
+            )}
           </div>
         </section>
 

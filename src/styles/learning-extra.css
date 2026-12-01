@@ -100,6 +100,8 @@
 /* 이의신청 목록: 제목 앞 평가 항목·신청 구분 */
 .lx-inquiry-cat { margin-right: var(--space-8); font-weight: 400; color: var(--color-text-secondary); }
 .lx-inquiry-date { flex-shrink: 0; font-size: 14px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+/* 학습 Q&A: 제목 앞 과목 · 반 (한 줄 안에 두어 넘치면 줄 전체가 「…」) */
+.lx-inquiry-tag { margin-right: var(--space-8); font-size: 13px; font-weight: 400; color: var(--color-text-secondary); }
 .lx-inquiry-detail { padding: 0 var(--space-20) var(--space-20) calc(var(--space-20) + 72px + var(--space-12)); }
 .lx-inquiry-detail > .lx-post-body:first-child { padding-top: var(--space-20); }
 

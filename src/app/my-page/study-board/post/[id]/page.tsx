@@ -20,7 +20,7 @@ import "@/styles/learning-extra.css";
 export const metadata: Metadata = { title: "학습 게시판 - 마이페이지" };
 
 const postHref = (id: string | number) => `/my-page/study-board/post/${id}`;
-const DESC = "수강 중인 과목의 공지와 학습 자료, 내 1:1 문의를 모아 볼 수 있습니다.";
+const DESC = "수강 중인 과목의 공지와 학습 자료, 내 질문과 1:1 문의를 모아 볼 수 있습니다.";
 
 /** 글 보기 주소는 게시판마다 같아서, 글이 속한 게시판 탭을 직접 켠다 */
 function BoardTabs({ listHref }: { listHref: string }) {
