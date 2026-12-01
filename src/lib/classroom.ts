@@ -100,7 +100,7 @@ function toCourse(e: EnrollmentRow): Course {
     status: e.status,
     grade:
       finished && e.totalScore !== null
-        ? { total: Math.round(e.totalScore * 10) / 10, letter: e.grade ?? "-", items: gradeItems(e), passed: e.status === "수료" }
+        ? { total: Math.round(e.totalScore * 10) / 10, letter: e.grade ?? "-", items: gradeItems(e), passed: e.status === "수료", confirmed: e.gradeConfirmed }
         : undefined,
   };
 }

@@ -82,6 +82,8 @@ export interface GradeItem {
 }
 
 export interface GradeResult {
+  /** DB 만 — 관리자 「성적 보고」에서 확정했는지 (성적증명서는 확정된 것만). 샘플은 없음 */
+  confirmed?: boolean;
   total: number;
   letter: string;
   items: GradeItem[];

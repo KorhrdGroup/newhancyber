@@ -116,8 +116,9 @@ export function getTuitionPaymentList(): Payment[] {
 /** 출력 팝업용: id 가 연도(2026)면 그 해 결제 전체, 아니면 결제 한 건 */
 export function getTuitionPayments(id: string): { payments: Payment[]; period: string } {
   // TODO: API 교육비 납입 내역 조회
-  if (/^\d{4}$/.test(id)) {
-    return { payments: tuitionPayments.filter((p) => p.paidAt?.startsWith(id)), period: `${id}.01.01 ~ ${id}.12.31` };
+  const y = /^y?(\d{4})$/.exec(id)?.[1];
+  if (y) {
+    return { payments: tuitionPayments.filter((p) => p.paidAt?.startsWith(y)), period: `${y}.01.01 ~ ${y}.12.31` };
   }
   const payments = tuitionPayments.filter((p) => p.id === id);
   return { payments, period: payments[0]?.paidAt ?? "-" };

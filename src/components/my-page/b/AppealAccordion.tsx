@@ -1,11 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import type { Appeal } from "../myPageDataB";
-import { AppealBadge, AppealBody, AppealResult } from "./AppealDetail";
+import { AppealBadge, AppealBody, AppealResult, type AppealView } from "./AppealDetail";
 
 /** 이의신청 목록 — 1:1 문의 목록과 같은 펼침 목록. 줄을 누르면 그 자리에서 사유와 처리 결과가 펼쳐진다. */
-export default function AppealAccordion({ items }: { items: Appeal[] }) {
+export default function AppealAccordion({ items }: { items: AppealView[] }) {
   const [openId, setOpenId] = useState<string | null>(null);
 
   return (
@@ -27,10 +26,8 @@ export default function AppealAccordion({ items }: { items: Appeal[] }) {
                 <AppealBadge appeal={item} />
               </span>
               <span className="ds-accordion-text">
-                <span className="lx-inquiry-cat">
-                  {item.title ? `${item.courseTitle} · ${item.item}` : item.item}
-                </span>
-                {item.title ?? item.courseTitle}
+                <span className="lx-inquiry-cat">{item.category}</span>
+                {item.heading}
               </span>
               <span className="lx-inquiry-date">{item.appliedAt}</span>
               <img src="/resources/images/ds/select-chevron.svg" alt="" className="ds-accordion-chevron" />
