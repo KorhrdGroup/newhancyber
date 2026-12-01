@@ -25,10 +25,13 @@ export default async function OngoingCourses() {
           desc="수강 중인 과목의 강의를 듣고, 시험·과제에 참여하세요."
           actions={
             isDb ? (
-              // 결제 내역은 마이페이지 목록으로 (DB 결제), 수강확인서는 아직 샘플이라 DB 화면에서는 뺀다
-              <Link href="/my-page/payments" className="ds-btn ds-btn--secondary">
-                결제 내역
-              </Link>
+              // 결제 내역은 마이페이지 목록으로 (DB 결제), 수강확인서는 수강 중인 과목을 한 장에 (DB)
+              <>
+                <Link href="/my-page/payments" className="ds-btn ds-btn--secondary">
+                  결제 내역
+                </Link>
+                {courses.some((c) => c.status === "수강 중") && <PopupButton href="/popup/print/enrollment/all">수강확인서 출력</PopupButton>}
+              </>
             ) : (
               <>
                 <PopupButton href="/popup/payment/p2611001">결제 내역</PopupButton>

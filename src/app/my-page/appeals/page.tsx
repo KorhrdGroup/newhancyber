@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "성적 이의신청 - 마이페이�
 export default function GradeAppealsPage() {
   return (
     <MyPageShell title="성적 이의신청" desc="공개된 성적에 이의가 있으면 신청해 주세요.">
-      <AppealList kind="grade" />
+      <AppealList group="exam" />
     </MyPageShell>
   );
 }

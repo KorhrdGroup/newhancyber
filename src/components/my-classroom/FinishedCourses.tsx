@@ -18,10 +18,13 @@ export default async function FinishedCourses() {
           desc="수강을 마친 과목의 성적을 확인하고, 복습 기간 동안 강의를 다시 들을 수 있어요."
           actions={
             isDb ? (
-              // 성적증명서는 아직 샘플이라 DB 화면에서는 뺀다
-              <Link href="/my-page/payments" className="ds-btn ds-btn--secondary">
-                결제 내역
-              </Link>
+              // 성적증명서는 확정 성적이 있는 과목을 한 장에 (DB)
+              <>
+                {courses.some((c) => c.grade && c.grade.letter !== "-" && c.grade.confirmed !== false) && <PopupButton href="/popup/print/transcript/all">성적증명서 출력</PopupButton>}
+                <Link href="/my-page/payments" className="ds-btn ds-btn--secondary">
+                  결제 내역
+                </Link>
+              </>
             ) : (
               <>
                 <PopupButton href="/popup/print/transcript/all">성적증명서 출력</PopupButton>
@@ -85,9 +88,12 @@ export default async function FinishedCourses() {
                     <PopupButton href={`/popup/grade/${course.id}`} className="ds-btn ds-btn--secondary">
                       성적 보기
                     </PopupButton>
-                    <PopupButton href={`/popup/print/certificate/${course.id}`} className="ds-btn ds-btn--secondary">
-                      수료증
-                    </PopupButton>
+                    {/* 수료증은 수료한 과목만 (미수료면 마이페이지 목록처럼 버튼 없음, 샘플은 status 가 없어 그대로) */}
+                    {(course.status === undefined || course.status === "수료") && (
+                      <PopupButton href={`/popup/print/certificate/${course.id}`} className="ds-btn ds-btn--secondary">
+                        수료증
+                      </PopupButton>
+                    )}
                   </div>
                   <PopupButton href={`/popup/review-write/${course.id}`} className="ds-btn ds-btn--ghost ds-btn--sm">
                     수강후기 쓰기

@@ -65,9 +65,12 @@ export default async function GradePopup({ params }: { params: Promise<{ courseI
           grade ? (
             <>
               <TodoButton className="ds-btn ds-btn--secondary" label="성적 이의신청" message="성적 이의신청은" />
-              <a href={`/popup/print/transcript/${course.id}`} className="ds-btn ds-btn--primary">
-                성적증명서 출력
-              </a>
+              {/* 성적증명서는 관리자 성적 보고에서 확정된 성적만 (증명서 목록 · 출력 창과 같은 기준) */}
+              {grade.confirmed && (
+                <a href={`/popup/print/transcript/${course.id}`} className="ds-btn ds-btn--primary">
+                  성적증명서 출력
+                </a>
+              )}
             </>
           ) : null
         }

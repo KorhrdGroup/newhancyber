@@ -8,7 +8,7 @@ export const metadata: Metadata = { title: "기타 이의신청하기 - 마이�
 export default function NewEtcAppealPage() {
   return (
     <MyPageShell title="기타 이의신청하기" desc="과목과 구분을 고르고 내용을 적어 주세요.">
-      <AppealNew kind="etc" />
+      <AppealNew group="etc" />
     </MyPageShell>
   );
 }
