@@ -76,7 +76,7 @@ const steps: { title: string; desc: string[] }[] = [
 export default function CourseProcessPage() {
   return (
     <main className="wrapper">
-      <div className="container lx-page lx-page--top lx-page--plain">
+      <div className="container lx-page lx-page--top lx-page--plain cr-process">
         <h1 className="page-title">수강신청 절차</h1>
         <p className="lx-desc">회원가입부터 학점인정 신청까지, 한평생원격교육원에서 공부하는 순서입니다.</p>
 
