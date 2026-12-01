@@ -941,4 +941,7 @@
 /* 환불 절차 그림(CbIconFlow) 때문에 불러오는 credit-bank.css 의 전역 .wrapper 여백이 휴대폰에서 덧붙지 않게 (수강규정과 같은 위치) */
 @media (max-width: 480px) {
   main.wrapper:has(> .cr-rules) { padding: 0; }
+  /* 학습설계·환불을 거쳐 오면 credit-bank.css 의 .wrapper(70px)가 나중에 실려 위가 벌어진다 → 순서와 상관없이 0 */
+  main.wrapper:has(> .ex-page),
+  main.wrapper:has(> .cr-process) { padding: 0; }
 }
