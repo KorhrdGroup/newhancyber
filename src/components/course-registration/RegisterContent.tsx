@@ -348,12 +348,14 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                             disabled={course.closed}
                             onChange={(e) => setCourseSelected(course, e.target.checked)}
                           />
-                          <span className="rg-card-name">{course.name}</span>
+                          <span className="rg-card-title">
+                            <span className="rg-card-name">{course.name}</span>
+                            {(course.majorType.length > 0 || course.statusLabel) && <CourseBadges course={course} />}
+                          </span>
                         </label>
                         <span className="rg-card-fee">{formatPrice(course.fee)}원</span>
                       </div>
                       <div className="rg-card-foot">
-                        <CourseBadges course={course} />
                         <span className="rg-card-btns">
                           <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm" onClick={() => openPopup(sampleLectureHref(course.name))}>
                             샘플강의
