@@ -10,6 +10,12 @@
  *   과목 쿠폰은 그 차수 줄 하나에만 위 식(율 · 총액)을 쓴다.
  */
 
+/** 쿠폰 번호 모양 — LMS 「쿠폰 관리」와 같이 영문 대문자 · 숫자 · 하이픈 30자까지 */
+export const COUPON_CODE_PATTERN = /^[A-Z0-9-]{1,30}$/;
+
+/** 입력한 쿠폰 번호를 저장 · 비교하는 모양으로 — 앞뒤 공백 빼고 대문자 (안내판 9장 11/18 「회원가입 쿠폰번호」 ①) */
+export const normalizeCouponCode = (raw: unknown): string => (typeof raw === "string" ? raw.trim().toUpperCase() : "");
+
 export type CouponScope = "주문" | "과목";
 export type CouponDiscountType = "율" | "총액" | "과목당";
 

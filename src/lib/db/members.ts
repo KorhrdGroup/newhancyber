@@ -91,12 +91,19 @@ export interface NewMember {
   refundBank: string | null;
   refundAccount: string | null;
   signupCoupon: string | null;
+  /** false 면 번호는 남기되 쿠폰은 주지 않는다 (쿠폰번호 맞혀 보기 잠금 중) */
+  issueCoupon: boolean;
   privacyOptionalAgree: boolean;
   marketingAgree: boolean;
 }
 
-/** 가입 — 같은 아이디가 동시에 들어오면 UNIQUE 제약이 막는다 (호출하는 쪽에서 isDuplicateKey 로 구분) */
-export async function createMember(m: NewMember): Promise<number> {
+/**
+ * 가입 — 같은 아이디가 동시에 들어오면 UNIQUE 제약이 막는다 (호출하는 쪽에서 isDuplicateKey 로 구분).
+ * 쿠폰번호(안내판 9장 11/18 · DB 018 · 019): signup_coupon 에는 맞든 틀리든 넣은 번호 그대로(대문자) 남기고,
+ * 맞는 주문 쿠폰(사용 중 · 기간 쿠폰이면 오늘이 기간 안)이면 같은 트랜잭션에서 coupons 한 장(코드 등록 · 미사용) 발급 +
+ * 그 쿠폰의 담당자(coupon_masters.manager_admin_id)가 있으면 members.manager_admin_id 로. 쿠폰 이름을 돌려준다(없으면 null).
+ */
+export async function createMember(m: NewMember): Promise<{ memberId: number; couponName: string | null }> {
   const pool = await getPool();
   const r = await pool
     .request()
@@ -119,18 +126,41 @@ export async function createMember(m: NewMember): Promise<number> {
     .input("refundBank", sql.NVarChar(30), m.refundBank)
     .input("refundAccount", sql.NVarChar(50), m.refundAccount)
     .input("signupCoupon", sql.NVarChar(50), m.signupCoupon)
+    .input("issueCoupon", sql.Bit, m.issueCoupon)
     .input("privacyOptionalAgree", sql.Bit, m.privacyOptionalAgree)
-    .input("marketingAgree", sql.Bit, m.marketingAgree).query<{ memberId: number }>(`
+    .input("marketingAgree", sql.Bit, m.marketingAgree).query<{ memberId: number; couponName: string | null }>(`
+      SET XACT_ABORT ON;
+      BEGIN TRAN;
       INSERT INTO dbo.members (
         login_id, password_hash, name, birth_date, phone, email, postal_code, address, address_detail,
         sms_agree, email_agree, education_level, school_name, major, interest_area, join_paths,
         refund_bank, refund_account, signup_coupon, privacy_optional_agree, marketing_agree, terms_agreed_at)
-      OUTPUT INSERTED.member_id AS memberId
       VALUES (
         @loginId, @passwordHash, @name, CONVERT(DATE, @birthDate, 23), @phone, @email, @postalCode, @address, @addressDetail,
         @smsAgree, @emailAgree, @educationLevel, @schoolName, @major, @interestArea, @joinPaths,
-        @refundBank, @refundAccount, @signupCoupon, @privacyOptionalAgree, @marketingAgree, SYSDATETIME())`);
-  return r.recordset[0].memberId;
+        @refundBank, @refundAccount, @signupCoupon, @privacyOptionalAgree, @marketingAgree, SYSDATETIME());
+      DECLARE @id INT = CAST(SCOPE_IDENTITY() AS INT);
+      DECLARE @couponName NVARCHAR(100);
+      IF @signupCoupon IS NOT NULL AND @issueCoupon = 1
+      BEGIN
+        DECLARE @today DATE = CAST(DATEADD(HOUR, 9, SYSUTCDATETIME()) AS DATE);
+        DECLARE @master INT, @manager INT, @expiresOn DATE, @masterName NVARCHAR(100);
+        SELECT TOP 1 @master = master_id, @manager = manager_admin_id, @masterName = name,
+          @expiresOn = CASE WHEN expire_type = N'기간' THEN end_date ELSE DATEADD(DAY, ISNULL(valid_days, 1) - 1, @today) END
+        FROM dbo.coupon_masters
+        WHERE code = @signupCoupon AND scope = N'주문' AND is_active = 1
+          AND (expire_type <> N'기간' OR ((start_date IS NULL OR start_date <= @today) AND end_date >= @today));
+        IF @master IS NOT NULL AND @expiresOn >= @today
+        BEGIN
+          INSERT INTO dbo.coupons (master_id, member_id, issue_type, status, expires_on)
+            VALUES (@master, @id, N'코드 등록', N'미사용', @expiresOn);
+          IF @manager IS NOT NULL UPDATE dbo.members SET manager_admin_id = @manager WHERE member_id = @id;
+          SET @couponName = @masterName;
+        END
+      END
+      COMMIT;
+      SELECT @id AS memberId, @couponName AS couponName;`);
+  return r.recordset[0];
 }
 
 /** UNIQUE 제약 위반(2627 · 2601) — 같은 아이디로 동시에 가입한 경우 */

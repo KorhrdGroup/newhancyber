@@ -26,6 +26,13 @@ export default function SignupCompleteInfo() {
     { label: "아이디", value: member.loginId },
     { label: "핸드폰", value: member.phone },
     { label: "이메일", value: member.email },
+    ...(typeof member.coupon === "string" && member.coupon
+      ? [{ label: "가입 쿠폰", value: `「${member.coupon}」 쿠폰을 받았어요. 마이페이지 쿠폰함에서 볼 수 있어요.` }]
+      : member.couponMissed === "wrong"
+        ? [{ label: "가입 쿠폰", value: "쿠폰번호가 맞지 않거나 쓸 수 있는 기간이 아니라 쿠폰은 받지 못했어요." }]
+        : member.couponMissed === "locked"
+          ? [{ label: "가입 쿠폰", value: "쿠폰 확인이 잠시 막혀 쿠폰을 받지 못했어요. 10분 뒤 마이페이지 › 쿠폰 등록에서 같은 번호로 받을 수 있어요." }]
+          : []),
   ];
 
   return (
