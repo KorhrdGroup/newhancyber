@@ -12,7 +12,10 @@ import {
   getMemberStatus,
   upgradeMemberPasswordHash,
 } from "@/lib/db/members";
+import { checkSignupCouponCode } from "@/lib/db/coupons";
 import { touchMemberPc } from "@/lib/db/pcRegistrations";
+import { COUPON_CODE_PATTERN, normalizeCouponCode } from "@/lib/coupons";
+import { couponLockedMinutes, noteCouponFailure } from "@/lib/couponThrottle";
 import { clearFailures, lockedMinutes, recordFailure } from "@/lib/loginThrottle";
 import { createMemberSession, getCurrentMember } from "@/lib/memberAuth";
 import { trustedIp } from "@/lib/ip";
@@ -85,6 +88,8 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   if (!id) return { error: "아이디를 입력해 주세요." };
   if (!password) return { error: "비밀번호를 입력해 주세요.", id };
   if (!isDbConfigured()) return { error: NOT_READY, id };
+  // 쿠폰번호 잠금 칸(~coupon|… · ~coupon-m|…)을 로그인 실패로 일부러 채우지 못하게, 그 모양 아이디는 기록 없이 돌려보낸다(회원 아이디는 이렇게 시작할 수 없다)
+  if (id.toLowerCase().startsWith("~coupon")) return { error: LOGIN_FAILED, id };
 
   const ip = await clientIp();
   let locked;
@@ -218,6 +223,46 @@ export async function checkLoginId(rawId: string): Promise<IdCheckResult> {
   }
 }
 
+export interface CouponCheckResult {
+  ok: boolean;
+  message: string;
+}
+
+/**
+ * 회원가입 「쿠폰 확인」 — 로그인 없이 번호만 확인한다(발급은 가입할 때). 틀린 번호여도 가입은 할 수 있다.
+ * 안내판 9장 11/18 「회원가입 쿠폰번호」 ② — 주문 쿠폰 · 사용 중 · 기간 쿠폰이면 오늘이 기간 안.
+ */
+export async function checkSignupCoupon(raw: string): Promise<CouponCheckResult> {
+  const code = normalizeCouponCode(raw);
+  if (!code) return { ok: false, message: "쿠폰번호를 입력해 주세요." };
+  if (!COUPON_CODE_PATTERN.test(code)) return { ok: false, message: "쿠폰번호는 영문 · 숫자 · - 로만 입력해 주세요." };
+  if (!isDbConfigured()) return { ok: false, message: NOT_READY };
+  try {
+    const ip = trustedIp(await headers());
+    const locked = await couponLockedMinutes(ip);
+    if (locked > 0) return { ok: false, message: `쿠폰 확인을 너무 여러 번 했어요. ${locked}분 뒤 다시 시도해 주세요.` };
+    const r = await checkSignupCouponCode(code);
+    if (r.ok) return { ok: true, message: `「${r.name}」 · ${r.discount} — 가입하면 받아요 (${r.expiresOn}까지).` };
+    try {
+      await noteCouponFailure(ip);
+    } catch (err) {
+      console.error("가입 쿠폰 실패 기록 실패", errorSummary(err));
+    }
+    return {
+      ok: false,
+      message:
+        r.reason === "notStarted"
+          ? "아직 쓸 수 없는 쿠폰번호예요. 번호 없이도 가입할 수 있어요."
+          : r.reason === "expired"
+            ? "기간이 지난 쿠폰번호예요. 번호 없이도 가입할 수 있어요."
+            : "없는 쿠폰번호예요. 번호 없이도 가입할 수 있어요.",
+    };
+  } catch (err) {
+    console.error("가입 쿠폰 확인 실패", errorSummary(err));
+    return { ok: false, message: SERVER_PROBLEM };
+  }
+}
+
 export interface SignupState {
   error?: string;
   /** 문제가 있는 칸의 id — 화면이 그 칸으로 커서를 옮긴다 */
@@ -292,9 +337,25 @@ export async function signup(_prev: SignupState, formData: FormData): Promise<Si
 
   if (!isDbConfigured()) return fail(NOT_READY);
 
+  // 맞지 않는 번호도 남긴다 — 관리자가 누가 어떤 번호로 왔는지 본다 (앞뒤 공백 빼고 대문자)
+  const signupCoupon = normalizeCouponCode(text(formData, "couponNumber", 50)) || null;
+  // 쿠폰번호를 맞혀 보는 데 가입을 쓰지 못하게 — 쿠폰 확인과 같은 잠금. 잠겨 있으면 가입은 받고 쿠폰만 주지 않는다
+  const couponIp = signupCoupon ? trustedIp(await headers()) : null;
+  let issueCoupon = false;
+  if (couponIp !== null) {
+    try {
+      issueCoupon = (await couponLockedMinutes(couponIp)) === 0;
+    } catch (err) {
+      // 잠금 표를 못 읽으면 쿠폰은 주고 가입을 이어 간다 (가입한 사람에게 「막혔어요」로 잘못 안내하지 않게)
+      console.error("가입 쿠폰 잠금 확인 실패", errorSummary(err));
+      issueCoupon = true;
+    }
+  }
+
+  let created: { memberId: number; couponName: string | null };
   try {
     if (await isLoginIdTaken(loginId)) return fail("이미 쓰고 있는 아이디예요. 다른 아이디를 입력해 주세요.", "userId");
-    await createMember({
+    created = await createMember({
       loginId,
       passwordHash: await hashPassword(password),
       name,
@@ -314,7 +375,8 @@ export async function signup(_prev: SignupState, formData: FormData): Promise<Si
       joinPaths: joinPaths.length ? [...new Set(joinPaths)].join(" / ") : null,
       refundBank,
       refundAccount,
-      signupCoupon: text(formData, "couponNumber", 50) || null,
+      signupCoupon,
+      issueCoupon,
       privacyOptionalAgree: formData.get("consentPrivacyOptional") === "1",
       marketingAgree: formData.get("consentMarketing") === "1",
     });
@@ -324,5 +386,13 @@ export async function signup(_prev: SignupState, formData: FormData): Promise<Si
     return fail(SERVER_PROBLEM);
   }
 
-  return { done: { name, loginId, phone, email } };
+  if (couponIp !== null && issueCoupon && !created.couponName) {
+    try {
+      await noteCouponFailure(couponIp);
+    } catch (err) {
+      console.error("가입 쿠폰 실패 기록 실패", errorSummary(err));
+    }
+  }
+  const couponMissed = !!signupCoupon && !created.couponName ? (issueCoupon ? "wrong" : "locked") : null;
+  return { done: { name, loginId, phone, email, coupon: created.couponName, couponMissed } };
 }

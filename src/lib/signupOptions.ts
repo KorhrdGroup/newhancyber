@@ -106,4 +106,8 @@ export interface SignupDone {
   loginId: string;
   phone: string;
   email: string;
+  /** 가입 쿠폰번호로 받은 쿠폰 이름 (없으면 없음) */
+  coupon?: string | null;
+  /** 쿠폰번호를 넣었지만 쿠폰은 받지 못함 — wrong: 틀린 번호 · 기간 아님, locked: 확인이 잠시 막혀 발급하지 않음 */
+  couponMissed?: "wrong" | "locked" | null;
 }

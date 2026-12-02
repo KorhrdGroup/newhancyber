@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import ConsentNeededNotice from "@/components/member/ConsentNeededNotice";
 import SignupProgress from "@/components/member/SignupProgress";
 import SignupTerms from "@/components/member/SignupTerms";
 import { getSiteTerms } from "@/lib/site";
@@ -18,6 +19,7 @@ export default async function SignupTermsPage() {
       <div className="container member-page">
         <h1 className="member-title">회원가입</h1>
         <SignupProgress current={1} />
+        <ConsentNeededNotice />
         <SignupTerms texts={texts} />
       </div>
     </main>

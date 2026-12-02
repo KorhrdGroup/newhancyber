@@ -87,7 +87,7 @@ export async function listMemberCoupons(memberId: number): Promise<MemberCouponR
 
 export type RegisterCouponResult =
   | { ok: true; name: string; expiresOn: string }
-  | { ok: false; reason: "notFound" | "expired" | "duplicate" };
+  | { ok: false; reason: "notFound" | "notStarted" | "expired" | "duplicate" };
 
 /**
  * 쿠폰 번호 등록 — 주문 쿠폰 중 그 번호(대문자)이고 사용 중인 마스터를 찾아 「코드 등록」으로 한 장 발급한다.
@@ -104,12 +104,16 @@ export async function registerCouponCode(memberId: number, code: string): Promis
       SET XACT_ABORT ON;
       BEGIN TRANSACTION;
       DECLARE @today DATE = ${KST_TODAY};
-      DECLARE @master INT, @name NVARCHAR(100), @expire NVARCHAR(10), @end DATE, @days SMALLINT;
-      SELECT @master = master_id, @name = name, @expire = expire_type, @end = end_date, @days = valid_days
+      DECLARE @master INT, @name NVARCHAR(100), @expire NVARCHAR(10), @start DATE, @end DATE, @days SMALLINT;
+      SELECT @master = master_id, @name = name, @expire = expire_type, @start = start_date, @end = end_date, @days = valid_days
         FROM dbo.coupon_masters WITH (UPDLOCK, HOLDLOCK)
         WHERE code = @code AND scope = N'주문' AND is_active = 1;
       IF @master IS NULL
       BEGIN ROLLBACK TRANSACTION; SELECT N'notFound' AS result, CAST(NULL AS NVARCHAR(100)) AS name, CAST(NULL AS CHAR(10)) AS expiresOn; RETURN; END
+
+      -- 기간 쿠폰은 시작일 전에 받지 않는다 (가입 쿠폰 · LMS 와 같은 규칙, 안내판 9장 11/18 ⑦)
+      IF @expire = N'기간' AND @start IS NOT NULL AND @start > @today
+      BEGIN ROLLBACK TRANSACTION; SELECT N'notStarted' AS result, @name AS name, CAST(NULL AS CHAR(10)) AS expiresOn; RETURN; END
 
       DECLARE @expiresOn DATE = CASE WHEN @expire = N'기간' THEN @end ELSE DATEADD(DAY, ISNULL(@days, 1) - 1, @today) END;
       IF @expiresOn IS NULL OR @expiresOn < @today
@@ -125,7 +129,42 @@ export async function registerCouponCode(memberId: number, code: string): Promis
       SELECT N'ok' AS result, @name AS name, ${DOT("@expiresOn")} AS expiresOn;`);
   const row = r.recordset[0];
   if (row?.result === "ok" && row.name && row.expiresOn) return { ok: true, name: row.name, expiresOn: row.expiresOn };
-  return { ok: false, reason: row?.result === "expired" ? "expired" : row?.result === "duplicate" ? "duplicate" : "notFound" };
+  const reason = row?.result;
+  return { ok: false, reason: reason === "expired" || reason === "duplicate" || reason === "notStarted" ? reason : "notFound" };
+}
+
+// ── 회원가입 쿠폰번호 확인 ─────────────────────────────────
+
+export type SignupCouponCheck =
+  | { ok: true; name: string; discount: string; expiresOn: string }
+  | { ok: false; reason: "notFound" | "notStarted" | "expired" };
+
+/**
+ * 회원가입 「쿠폰 확인」 — 로그인 없이 번호만 본다(발급하지 않음). 안내판 9장 11/18 ②:
+ * 주문 쿠폰 · 사용 중 · 그 번호, 기간 쿠폰이면 오늘(한국)이 시작일 ~ 끝나는 날 안. 발급은 가입 저장(createMember)이 같은 규칙으로 한다.
+ */
+export async function checkSignupCouponCode(code: string): Promise<SignupCouponCheck> {
+  const pool = await getPool();
+  const r = await pool.request().input("code", sql.NVarChar(30), code).query<{
+    name: string;
+    discountType: CouponDiscountType;
+    discountValue: number;
+    phase: "ok" | "before" | "after";
+    expiresOn: string | null;
+  }>(`
+    DECLARE @today DATE = ${KST_TODAY};
+    SELECT TOP 1 cm.name, cm.discount_type AS discountType, cm.discount_value AS discountValue,
+      CASE WHEN cm.expire_type = N'기간' AND cm.start_date IS NOT NULL AND cm.start_date > @today THEN 'before'
+           WHEN cm.expire_type = N'기간' AND (cm.end_date IS NULL OR cm.end_date < @today) THEN 'after'
+           ELSE 'ok' END AS phase,
+      ${DOT(`CASE WHEN cm.expire_type = N'기간' THEN cm.end_date ELSE DATEADD(DAY, ISNULL(cm.valid_days, 1) - 1, @today) END`)} AS expiresOn
+    FROM dbo.coupon_masters cm
+    WHERE cm.code = @code AND cm.scope = N'주문' AND cm.is_active = 1`);
+  const row = r.recordset[0];
+  if (!row) return { ok: false, reason: "notFound" };
+  if (row.phase === "before") return { ok: false, reason: "notStarted" };
+  if (row.phase === "after" || !row.expiresOn) return { ok: false, reason: "expired" };
+  return { ok: true, name: row.name, discount: couponDiscountLabel(row.discountType, row.discountValue), expiresOn: row.expiresOn };
 }
 
 // ── 결제하기에서 고를 쿠폰 ───────────────────────────────────
