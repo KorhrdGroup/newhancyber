@@ -26,14 +26,41 @@ function keys(rawIp: string, memberId?: number): { ip: string; id: string }[] {
   return list;
 }
 
+/**
+ * 잠금 시간(분) — 공용 loginThrottle 의 LOCK_SECONDS 와 같다. locked_until 이 초 단위로 반올림돼 남은 시간이 601초가 되면
+ * 올림해서 「11분 뒤」로 보이므로 안내는 이 값을 넘지 않게 한다 (Opus QA 12/4)
+ */
+const LOCK_MINUTES = 10;
+
 /** 지금 잠겨 있으면 남은 분, 아니면 0 */
 export async function couponLockedMinutes(rawIp: string, memberId?: number): Promise<number> {
   let max = 0;
   for (const k of keys(rawIp, memberId)) max = Math.max(max, await lockedMinutes(k.ip, k.id));
-  return max;
+  return Math.min(max, LOCK_MINUTES);
 }
 
 /** 틀린 번호 한 번 */
 export async function noteCouponFailure(rawIp: string, memberId?: number): Promise<void> {
   for (const k of keys(rawIp, memberId)) await recordFailure(k.ip, k.id);
+}
+
+/**
+ * 이름 · 번호로 찾는 공개 조회(학습설계 신청 결과 등) — 찾았든 못 찾았든 조회마다 접속 주소별로 세어 10분 안 5번째에 10분 잠근다.
+ * 조회 전에 먼저 센다: 확인 → 조회 → 실패 기록 순서면 한꺼번에 보낸 요청이 모두 잠금 전에 통과한다 (Opus 리뷰 12/4).
+ * 칸 이름은 「~coupon-lookup-<종류>|주소」 — 로그인이 「~coupon」 아이디를 기록 없이 돌려보내므로 남이 로그인 실패로 채울 수 없다.
+ */
+const lookupKey = (kind: string, rawIp: string) => {
+  const ip = couponThrottleIp(rawIp);
+  return { ip, id: `~coupon-lookup-${kind}|${ip}` };
+};
+
+export async function lookupLockedMinutes(kind: string, rawIp: string): Promise<number> {
+  const k = lookupKey(kind, rawIp);
+  return Math.min(await lockedMinutes(k.ip, k.id), LOCK_MINUTES);
+}
+
+/** 조회 한 번을 센다 (기록은 한 줄씩 차례로 — HOLDLOCK MERGE) */
+export async function noteLookup(kind: string, rawIp: string): Promise<void> {
+  const k = lookupKey(kind, rawIp);
+  await recordFailure(k.ip, k.id);
 }

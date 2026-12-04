@@ -7,6 +7,7 @@ import { APPLY_WINDOW_MINUTES } from "@/lib/db/applyGuard";
 import { createConsultation } from "@/lib/db/consultations";
 import { isValidIp, trustedIp } from "@/lib/ip";
 import { getCurrentMember } from "@/lib/memberAuth";
+import { formatMobile } from "@/lib/phone";
 
 /**
  * 메인 「회원가입 없이 간편상담」 → dbo.consultations (관리자 「간편 상담 관리」).
@@ -26,12 +27,6 @@ const NOT_NOW = "지금은 상담 신청을 받을 수 없어요. 잠시 뒤 다
 const CATEGORY_OF: Record<string, string> = { "social-welfare": "자격증과정", etc: "기타" };
 
 const fail = (message: string, field?: string): ConsultResult => ({ ok: false, message, field });
-
-function formatMobile(raw: string): string | null {
-  const d = raw.replace(/[\s-]/g, "");
-  if (!/^01[016789]\d{7,8}$/.test(d)) return null;
-  return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
-}
 
 function errorSummary(err: unknown): string {
   const e = err as { name?: string; code?: string; number?: number };
