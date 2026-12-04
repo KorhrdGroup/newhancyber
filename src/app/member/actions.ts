@@ -88,7 +88,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   if (!id) return { error: "아이디를 입력해 주세요." };
   if (!password) return { error: "비밀번호를 입력해 주세요.", id };
   if (!isDbConfigured()) return { error: NOT_READY, id };
-  // 쿠폰번호 잠금 칸(~coupon|… · ~coupon-m|…)을 로그인 실패로 일부러 채우지 못하게, 그 모양 아이디는 기록 없이 돌려보낸다(회원 아이디는 이렇게 시작할 수 없다)
+  // 쿠폰번호 · 공개 조회 잠금 칸(~coupon|… · ~coupon-m|… · ~coupon-lookup-…)을 로그인 실패로 일부러 채우지 못하게, 그 모양 아이디는 기록 없이 돌려보낸다(회원 아이디는 이렇게 시작할 수 없다)
   if (id.toLowerCase().startsWith("~coupon")) return { error: LOGIN_FAILED, id };
 
   const ip = await clientIp();

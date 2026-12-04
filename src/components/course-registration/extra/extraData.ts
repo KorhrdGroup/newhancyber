@@ -81,28 +81,6 @@ export const supportContacts = {
 // TODO: API 찾기 결과 (지금은 샘플)
 export const sampleFoundUser = { maskedId: "hong***", joinedAt: "2024.03.15", maskedPhone: "010-****-5678" };
 
-/* ---------- 무료 학습설계 신청 결과 ---------- */
-export type DesignStatus = "접수" | "상담 중" | "상담 완료";
-
-export interface LearningDesignResult {
-  appliedAt: string;
-  major: string;
-  consultType: string;
-  status: DesignStatus;
-  manager: string;
-  memo: string;
-}
-
-// TODO: API 이름·연락처로 신청 내역 조회 (지금은 무엇을 넣어도 이 샘플을 보여준다)
-export const sampleDesignResult: LearningDesignResult = {
-  appliedAt: "2026.11.03",
-  major: "사회복지학 (학사)",
-  consultType: "전화상담",
-  status: "상담 중",
-  manager: "김*정 학습설계사",
-  memo: "보유 학점 48학점 확인했어요. 사회복지사 2급 취득까지 남은 과목과 학기별 계획을 정리해 11월 14일(금) 오후에 전화로 안내드릴게요.",
-};
-
 /* ---------- 결제 현황: 장학 현황 ---------- */
 export type ScholarshipStatus = "지급 완료" | "지급 예정" | "심사 중";
 

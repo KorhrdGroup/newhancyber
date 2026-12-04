@@ -6,6 +6,7 @@ import { APPLY_WINDOW_MINUTES } from "@/lib/db/applyGuard";
 import { createStudyPlan } from "@/lib/db/studyPlans";
 import { isValidIp, trustedIp } from "@/lib/ip";
 import { getCurrentMember } from "@/lib/memberAuth";
+import { formatMobile } from "@/lib/phone";
 
 export interface StudyPlanResult {
   ok: boolean;
@@ -23,13 +24,6 @@ const DONE = "학습설계 신청이 접수되었어요. 담당자가 곧 연락
 const text = (formData: FormData, key: string, max: number) =>
   String(formData.get(key) ?? "").replace(/\r\n?/g, "\n").trim().slice(0, max);
 const fail = (message: string, field?: string): StudyPlanResult => ({ ok: false, message, field });
-
-/** 휴대폰 번호를 010-1234-5678 모양으로. 01 로 시작하는 10~11자리가 아니면 null. */
-function formatMobile(raw: string): string | null {
-  const d = raw.replace(/[\s-]/g, "");
-  if (!/^01[016789]\d{7,8}$/.test(d)) return null;
-  return d.length === 10 ? `${d.slice(0, 3)}-${d.slice(3, 6)}-${d.slice(6)}` : `${d.slice(0, 3)}-${d.slice(3, 7)}-${d.slice(7)}`;
-}
 
 function errorSummary(err: unknown): string {
   const e = err as { name?: string; code?: string; number?: number };
