@@ -200,6 +200,44 @@ export async function readMemberProfile(memberId: number): Promise<MemberProfile
   return r.recordset[0] ?? null;
 }
 
+/** 주민번호 상태 — 저장됐는지 · 화면용 가린 번호 · 회원 생년월일(YYYY-MM-DD). 번호 자체(암호문)는 읽지 않는다 */
+export interface ResidentState {
+  hasNo: boolean;
+  masked: string | null;
+  birthDate: string | null;
+}
+
+export async function readResidentState(memberId: number): Promise<ResidentState | null> {
+  const pool = await getPool();
+  const r = await pool.request().input("id", sql.Int, memberId).query<{ hasNo: boolean; masked: string | null; birthDate: string | null }>(`
+    SELECT CAST(CASE WHEN resident_no_enc IS NULL THEN 0 ELSE 1 END AS BIT) AS hasNo,
+      resident_no_masked AS masked, CONVERT(CHAR(10), birth_date, 23) AS birthDate
+    FROM dbo.members WHERE member_id = @id AND is_active = 1`);
+  return r.recordset[0] ?? null;
+}
+
+/**
+ * 주민번호를 처음 한 번만 저장한다 (사용자 결정 12/4 — 이미 있으면 학습자는 바꾸지 못하고 관리자 회원 관리에서 고친다).
+ * 관리자 저장과 같이 resident_no_updated_at · updated_at 을 함께 바꾼다.
+ * 결과: ok · exists(이미 저장됨 — 그사이 다른 곳에서 저장한 경우 포함) · missing(계정 없음 · 사용 중지)
+ */
+export async function saveResidentNoOnce(memberId: number, enc: Buffer, masked: string): Promise<"ok" | "exists" | "missing"> {
+  const pool = await getPool();
+  const r = await pool
+    .request()
+    .input("id", sql.Int, memberId)
+    .input("enc", sql.VarBinary(256), enc)
+    .input("masked", sql.NVarChar(14), masked).query<{ result: string }>(`
+      UPDATE dbo.members
+      SET resident_no_enc = @enc, resident_no_masked = @masked, resident_no_updated_at = SYSDATETIME(), updated_at = SYSDATETIME()
+      WHERE member_id = @id AND is_active = 1 AND resident_no_enc IS NULL;
+      DECLARE @n INT = @@ROWCOUNT;
+      SELECT CASE WHEN @n > 0 THEN N'ok'
+                  WHEN EXISTS (SELECT 1 FROM dbo.members WHERE member_id = @id AND is_active = 1) THEN N'exists'
+                  ELSE N'missing' END AS result;`);
+  return (r.recordset[0]?.result as "ok" | "exists" | "missing") ?? "missing";
+}
+
 export interface MemberProfileInput {
   phone: string;
   email: string;
@@ -214,7 +252,7 @@ export interface MemberProfileInput {
 }
 
 /**
- * 회원이 고칠 수 있는 칸만 바꾼다 (아이디 · 이름 · 생년월일 · 주민번호는 관리자 회원 관리에서만).
+ * 회원이 고칠 수 있는 칸만 바꾼다 (아이디 · 이름 · 생년월일은 관리자 회원 관리에서만, 주민번호는 비어 있을 때 한 번만 — saveResidentNoOnce).
  * newHash 가 있으면 비밀번호도 바꾸는데, 확인한 뒤 그사이 비밀번호가 바뀌었으면(oldHash 와 다르면) 아무것도 저장하지 않는다.
  * 결과: ok · changed(그사이 비밀번호가 바뀜) · missing(계정 없음 · 사용 중지)
  */

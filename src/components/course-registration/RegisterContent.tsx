@@ -5,7 +5,7 @@ import { addToCart } from "@/app/course-registration/cart/actions";
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { useMobileMenu } from "@/components/layout/MobileMenuContext";
-import { formatPrice, registerDiscount, sampleLectureHref, type RegisterCourse, type RegisterData } from "./courseData";
+import { formatPrice, registerDiscount, sampleLectureHref, syllabusHref, type RegisterCourse, type RegisterData } from "./courseData";
 import { openPopup } from "@/components/my-classroom/PopupButton";
 import Link from "next/link";
 import ButtonTabs from "@/components/common/ButtonTabs";
@@ -325,10 +325,7 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                           </button>
                         </td>
                         <td>
-                          {/* TODO: 강의계획서 팝업 연결 */}
-                          <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm">
-                            강의계획서
-                          </button>
+                          <SyllabusButton classId={course.classId} />
                         </td>
                       </tr>
                     ))}
@@ -360,9 +357,7 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                           <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm" onClick={() => openPopup(sampleLectureHref(course.name, course.classId))}>
                             샘플강의
                           </button>
-                          <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm">
-                            강의계획서
-                          </button>
+                          <SyllabusButton classId={course.classId} />
                         </span>
                       </div>
                     </li>
@@ -463,5 +458,15 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
           document.body,
         )}
     </>
+  );
+}
+
+/** 강의계획서 버튼 — 차수 번호가 있으면 강의실과 같은 강의계획서 창을 연다 (샘플 과목은 꺼 둠) */
+function SyllabusButton({ classId }: { classId: number | null }) {
+  const href = syllabusHref(classId);
+  return (
+    <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm" disabled={!href} onClick={() => href && openPopup(href)}>
+      강의계획서
+    </button>
   );
 }

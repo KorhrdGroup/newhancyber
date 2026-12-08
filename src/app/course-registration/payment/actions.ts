@@ -4,11 +4,14 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isDbConfigured } from "@/lib/db/client";
 import { createPaidPayment, PAYMENT_METHOD_NAMES, type PaymentBlockReason, type PaymentMethodKey } from "@/lib/db/payments";
+import { readResidentState } from "@/lib/db/members";
 import { getCurrentMember } from "@/lib/memberAuth";
+import { residentMode } from "@/lib/residentNo";
 
 /**
  * 결제하기 「결제하기」 — PG(나이스페이) 연결 전이라 누르면 바로 결제 완료로 남긴다 (src/lib/db/payments.ts).
  * 회원 번호는 로그인 쿠키에서만, 금액은 DB 의 차수 값으로만 정한다 (브라우저가 보낸 것은 차수 번호 · 결제 수단뿐).
+ * 주민등록번호가 저장되지 않은 회원은 결제하지 않는다 (결제하기 위 입력 칸에서 먼저 저장 — 사용자 결정 12/4. 키 없는 개발 · 미리보기 서버는 건너뛰고, 운영에 키가 없으면 결제를 막는다).
  * 성공하면 결제 완료 화면으로 보낸다.
  */
 
@@ -43,6 +46,16 @@ export async function submitPayment(classIds: number[], method: string, couponId
   try {
     const member = await getCurrentMember();
     if (!member) return { ok: false, needLogin: true, message: "로그인한 뒤 결제할 수 있어요." };
+    const mode = residentMode();
+    if (mode === "broken") {
+      console.error("RESIDENT_NO_KEY 없음(운영) — 결제를 막음");
+      return { ok: false, message: "지금은 결제할 수 없어요. 잠시 뒤 다시 시도하거나 학습지원센터로 문의해 주세요." };
+    }
+    if (mode === "on") {
+      const resident = await readResidentState(member.memberId);
+      if (!resident) return { ok: false, needLogin: true, message: "로그인한 뒤 결제할 수 있어요." };
+      if (!resident.hasNo) return { ok: false, message: "결제하기 전에 위 칸에 주민등록번호를 입력해 저장해 주세요." };
+    }
     const ua = (await headers()).get("user-agent") ?? "";
     const result = await createPaidPayment({
       memberId: member.memberId,

@@ -1,0 +1,25 @@
+/* 주민등록번호 입력 — src/components/member/ResidentNoInput.tsx (결제하기 · 마이페이지 내 정보 수정) */
+.rn-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.rn-row > .rn-part { flex: 1 1 120px; width: auto; min-width: 0; max-width: 200px; }
+.rn-dash { color: var(--color-text-secondary); }
+.rn-save { flex: 0 0 auto; }
+.rn-msg { margin-top: var(--space-8); font-size: 14px; line-height: 1.5; }
+.rn-msg.is-error { color: var(--color-text-danger); }
+.rn-msg.is-ok { color: var(--color-text-brand); }
+.rn-note { margin-top: var(--space-8); font-size: 13px; line-height: 1.5; color: var(--color-text-secondary); word-break: keep-all; }
+
+/* 결제하기 위 안내 상자 */
+.rn-box { margin-bottom: var(--space-24); }
+.rn-box .ex-section-title { margin-bottom: var(--space-4); }
+.rn-box-desc { margin-bottom: var(--space-16); font-size: 14px; line-height: 1.5; color: var(--color-text-secondary); word-break: keep-all; }
+
+@media (max-width: 767px) {
+  .rn-row > .rn-part { max-width: none; flex-basis: 100px; }
+  .rn-save { width: 100%; }
+}
+
+/* 내 정보 수정 — 프로필 폼 위 따로 상자 */
+.rn-profile-box { margin-bottom: var(--space-16); }
+
+/* 뒤 7자리 가리기 — 비밀번호 칸이 아니어야 브라우저가 「비밀번호 저장」을 띄우지 않는다 */
+.rn-secret { -webkit-text-security: disc; }

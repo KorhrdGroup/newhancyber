@@ -33,7 +33,10 @@
 /* ---------- 결제하기 ---------- */
 .ex-pay { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: var(--space-24); align-items: start; margin-top: var(--space-24); }
 .ex-pay-main { display: flex; flex-direction: column; gap: var(--space-16); }
-.ex-pay-side { position: sticky; top: var(--space-24); }
+/* 금액 상자는 내려도 따라오되 위 고정 메뉴 밑으로 들어가지 않게 — 수강신청 · 장바구니는 하위 메뉴 줄 아래 끝 121px,
+   결제하기 · 결제 완료는 하위 메뉴 줄이 없어 62px. :has 를 모르는 브라우저는 큰 값(121px 아래)으로 남아 가리지 않는다. */
+.ex-pay-side { position: sticky; top: calc(121px + var(--space-24)); }
+:root:not(:has(.header-nav .submenu a.active, .header-nav .submenu--standalone)) .ex-pay-side { top: calc(62px + var(--space-24)); }
 .ex-order { display: flex; flex-direction: column; }
 .ex-order-item { display: flex; align-items: center; gap: var(--space-12); padding: var(--space-12) 0; border-bottom: 1px solid var(--color-border-subtle); }
 .ex-order-item:last-child { border-bottom: 0; }
@@ -358,6 +361,11 @@
 
 /* 휴대폰 아래 고정 메뉴 (PC 숨김) */
 .rg-float { display: none; }
+/* PC 에서 고른 과목 상자는 메뉴 아래 145px 에 붙는다 — 세로가 낮은 창(1366×768 노트북 · 150% 배율 등)에서도
+   아래 「장바구니 · 수강신청」 버튼이 화면 안에 있게 목록 높이를 창 높이에 맞춘다(상자의 목록 밖 부분 약 265px · 금액이 7자리라 합계 줄이 꺾여도 남는 아래 여백). */
+@media (min-width: 1025px) {
+  .rg-side .rg-picked { max-height: clamp(88px, calc(100vh - 450px), 220px); }
+}
 
 @media (max-width: 1024px) {
   .rg-layout { grid-template-columns: 1fr; }

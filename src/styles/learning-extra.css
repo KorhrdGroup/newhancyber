@@ -683,3 +683,6 @@
   .lx-docs .lx-doc-table .lx-doc-note-row { display: block; margin-top: calc(-1 * var(--space-12)); padding: 0 var(--space-16) var(--space-16); border: 1px solid var(--color-border-default); border-top: 0; border-radius: 0 0 var(--radius-12) var(--radius-12); }
   .lx-doc-note { flex-direction: column; gap: 2px; padding: var(--space-10) var(--space-12); }
 }
+
+/* 연간 학사일정 — DB 에 안내할 학기가 없을 때 */
+.lx-empty { padding: var(--space-48) 0; font-size: 14px; color: var(--color-text-secondary); text-align: center; word-break: keep-all; }

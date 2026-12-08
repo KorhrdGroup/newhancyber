@@ -24,6 +24,9 @@ const nextConfig: NextConfig = {
   // 장학 신청은 증빙 파일(합계 4MB)을 서버 액션으로 올린다 — 기본 한도(1MB) 대신 Vercel 요청 한도(4.5MB)까지 (LMS 와 같은 값).
   // 파일 크기 · 종류는 액션이 다시 검사한다 (src/lib/scholarshipOptions.ts · app/popup/scholarship/[paymentId]/actions.ts)
   experimental: { serverActions: { bodySizeLimit: "4.5mb" } },
+  // next dev 는 서버 액션을 부를 때마다 넘긴 값을 터미널에 찍는다(기본 켜짐) — 주민번호 · 주소 · 연락처가 개발 기록에 남지 않게 끈다.
+  // (운영 빌드는 원래 찍지 않는다)
+  logging: { serverFunctions: false },
   // 기존 퍼블리싱 주소(*.html)로 들어와도 새 주소로 보낸다.
   async redirects() {
     return [
