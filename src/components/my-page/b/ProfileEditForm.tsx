@@ -8,7 +8,7 @@ import { saveProfile, type ProfileInput } from "@/app/my-page/profile/actions";
 import ResidentNoInput from "@/components/member/ResidentNoInput";
 import { educationLevels, emailDomains, phonePrefixes } from "../myPageDataB";
 
-const DAUM_POSTCODE_SRC = "https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+const DAUM_POSTCODE_SRC = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
 
 /** 수정 화면에 처음 채울 값 (서버가 회원 정보에서 만든다) */
 export interface ProfileFormMember {

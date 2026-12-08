@@ -19,7 +19,7 @@ import "@/styles/classroom.css";
 import "@/styles/mypage.css";
 import "@/styles/mypage2.css";
 
-const DAUM_POSTCODE_SRC = "https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
+const DAUM_POSTCODE_SRC = "https://t1.kakaocdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
 
 /** 필수 칸 표시 */
 const Req = () => <span className="mp-req">*</span>;
