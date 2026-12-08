@@ -284,6 +284,8 @@
 /* 서식: 버튼 대신 조용한 글자 링크, 제출: 같은 폭 테두리 버튼 */
 .lx-doc-dl { display: inline-flex; align-items: center; gap: 4px; padding: 4px 2px; border: 0; background: none; font-size: 14px; color: var(--color-text-secondary); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--color-border-default); cursor: pointer; }
 .lx-doc-dl:hover { color: var(--color-text-strong); text-decoration-color: currentColor; }
+/* 서식 파일이 아직 없을 때 (운영팀이 서식을 주면 내려받기 링크로) */
+.lx-doc-wait { font-size: 14px; color: var(--color-text-secondary); }
 .lx-doc-submit .ds-btn { min-width: 96px; }
 
 /* ---------- 실습 안내 4종 (사회복지사·보육교사·한국어교원·평생교육사) ---------- */

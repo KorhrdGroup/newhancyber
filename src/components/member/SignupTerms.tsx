@@ -63,6 +63,8 @@ export default function SignupTerms({ texts = {} }: { texts?: SignupTermTexts })
   const [checks, setChecks] = useState(initialChecks);
   // 약관 내용은 한 번에 하나만 펼친다 (FAQ 와 같음)
   const [openKey, setOpenKey] = useState<string | null>(null);
+  // 알림창(alert) 대신 「다음」 버튼 위 안내 — n 은 같은 문장이 다시 와도 새로 읽히게
+  const [notice, setNotice] = useState<{ text: string; n: number } | null>(null);
   const allChecked = Object.values(checks).every(Boolean);
 
   const setAll = (checked: boolean) =>
@@ -71,7 +73,8 @@ export default function SignupTerms({ texts = {} }: { texts?: SignupTermTexts })
   const handleNext = () => {
     const missing = terms.find((t) => t.required && !checks[t.key]);
     if (missing) {
-      alert(missing.message);
+      setNotice({ text: missing.message ?? "필수 약관에 동의해 주세요.", n: (notice?.n ?? 0) + 1 });
+      document.getElementById(`${missing.key}-chk`)?.focus();
       return;
     }
     // 동의 내용을 2단계로 넘긴다 — 가입할 때 함께 저장하고, 필수 동의 없이 2단계로 바로 들어오면 1단계로 돌려보낸다
@@ -79,7 +82,7 @@ export default function SignupTerms({ texts = {} }: { texts?: SignupTermTexts })
     try {
       sessionStorage.setItem(SIGNUP_CONSENT_KEY, JSON.stringify(consent));
     } catch {
-      alert("브라우저 저장소를 쓸 수 없어 가입을 이어갈 수 없어요. 사생활 보호 모드를 끄고 다시 시도해 주세요.");
+      setNotice({ text: "브라우저 저장소를 쓸 수 없어 가입을 이어갈 수 없어요. 사생활 보호 모드를 끄고 다시 시도해 주세요.", n: (notice?.n ?? 0) + 1 });
       return;
     }
     router.push("/member/signup/step2");
@@ -88,7 +91,10 @@ export default function SignupTerms({ texts = {} }: { texts?: SignupTermTexts })
   return (
     <div className="signup-panel">
       <label className="ds-check signup-all" htmlFor="all_chk">
-        <input type="checkbox" id="all_chk" checked={allChecked} onChange={(e) => setAll(e.target.checked)} />
+        <input type="checkbox" id="all_chk" checked={allChecked} onChange={(e) => {
+            setNotice(null);
+            setAll(e.target.checked);
+          }} />
         <span>
           <strong className="signup-all-title">모든 약관을 확인하고 모두 동의합니다.</strong>
           <span className="signup-all-desc">
@@ -105,7 +111,10 @@ export default function SignupTerms({ texts = {} }: { texts?: SignupTermTexts })
             title={title}
             required={required}
             checked={checks[key]}
-            onChange={(checked) => setChecks((prev) => ({ ...prev, [key]: checked }))}
+            onChange={(checked) => {
+              setNotice(null);
+              setChecks((prev) => ({ ...prev, [key]: checked }));
+            }}
             isOpen={openKey === key}
             onToggle={() => setOpenKey(openKey === key ? null : key)}
           >
@@ -114,6 +123,11 @@ export default function SignupTerms({ texts = {} }: { texts?: SignupTermTexts })
         ))}
       </ul>
 
+      {notice && (
+        <p key={notice.n} className="login-error" role="alert">
+          {notice.text}
+        </p>
+      )}
       <div className="signup-actions">
         <button type="button" className="ds-btn ds-btn--primary ds-btn--lg signup-submit" onClick={handleNext}>
           다음

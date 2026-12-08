@@ -64,7 +64,14 @@ export default async function GradePopup({ params }: { params: Promise<{ courseI
         footer={
           grade ? (
             <>
-              <TodoButton className="ds-btn ds-btn--secondary" label="성적 이의신청" message="성적 이의신청은" />
+              {/* 이의신청은 마이페이지 화면 — 팝업 밖 새 탭으로 (과목 · 문항은 거기서 고른다). 확정된 성적은 받지 않는다(lib/db/appeals.ts) */}
+              {grade.confirmed ? (
+                <span className="pp-note">성적이 확정되어 이의신청은 받지 않아요.</span>
+              ) : (
+                <a href="/my-page/appeals/new" target="_blank" rel="noopener" className="ds-btn ds-btn--secondary">
+                  성적 이의신청
+                </a>
+              )}
               {/* 성적증명서는 관리자 성적 보고에서 확정된 성적만 (증명서 목록 · 출력 창과 같은 기준) */}
               {grade.confirmed && (
                 <a href={`/popup/print/transcript/${course.id}`} className="ds-btn ds-btn--primary">

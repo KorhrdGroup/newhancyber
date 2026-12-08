@@ -18,23 +18,26 @@ const designSteps = [
 export default function LearningDesignContent() {
   const [isConsentOpen, setIsConsentOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  // 알림창(alert) 대신 신청 버튼 아래 안내 — 앱 안 브라우저는 알림창을 막기도 한다. n 은 같은 문장이 다시 와도 새로 읽히게
+  const [message, setMessage] = useState<{ text: string; ok: boolean; n: number } | null>(null);
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (pending) return;
     const form = e.currentTarget;
     const data = new FormData(form);
+    const n = (message?.n ?? 0) + 1;
     startTransition(async () => {
       try {
         const result = await applyStudyPlan(data);
-        alert(result.message);
+        setMessage({ text: result.message, ok: result.ok, n });
         if (result.ok) {
           form.reset();
         } else if (result.field) {
           document.getElementById(result.field)?.focus();
         }
       } catch {
-        alert("지금은 신청을 받을 수 없어요. 잠시 뒤 다시 시도해 주세요.");
+        setMessage({ text: "지금은 신청을 받을 수 없어요. 잠시 뒤 다시 시도해 주세요.", ok: false, n });
       }
     });
   };
@@ -146,6 +149,11 @@ export default function LearningDesignContent() {
               {pending ? "신청 중…" : "신청하기"}
             </button>
           </div>
+          {message && (
+            <p key={message.n} className={`ex-design-msg ${message.ok ? "ds-text-success" : "ds-text-danger"}`} role="alert">
+              {message.text}
+            </p>
+          )}
         </form>
       </div>
     </main>

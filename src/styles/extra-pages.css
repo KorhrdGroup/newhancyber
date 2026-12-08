@@ -45,6 +45,8 @@
 .ex-order-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); margin-bottom: var(--space-12); }
 .ex-order-head .ex-section-title { margin-bottom: 0; }
 .ex-order-course { display: block; margin-bottom: 2px; font-size: 13px; font-weight: 500; color: var(--color-text-secondary); }
+/* 무료학습설계 신청 결과 안내 — 신청 버튼 아래 가운데 */
+.ex-design-msg { margin: var(--space-12) 0 0; font-size: 15px; line-height: 1.5; text-align: center; word-break: keep-all; }
 /* 결제하기 — 결제하지 못한 까닭 (결제 버튼 위) */
 .ex-pay-error { margin: var(--space-8) 0; font-size: 14px; color: var(--color-text-danger); }
 /* 장바구니 과목 이름 위 학기 이름 「2027년도 1학기 1차」 */
@@ -215,6 +217,9 @@
   body:has(.ex-cart-float) .mobile-footer-section,
   body:has(.rg-float) .mobile-footer-section { margin-bottom: 76px; }
   body:has(.rg-float-summary) .mobile-footer-section { margin-bottom: 260px; }
+  /* 아래 메뉴에 안내 줄이 생기면 그만큼 더 띄운다 */
+  body:has(.rg-float-msg) .mobile-footer-section { margin-bottom: 110px; }
+  body:has(.rg-float-summary):has(.rg-float-msg) .mobile-footer-section { margin-bottom: 290px; }
   .ex-tabs { padding: var(--space-16) var(--space-16) 0; }
   /* 위에 파란 제목 띠가 없는 화면: 고정 헤더(70px) 아래로 내린다 */
   .ex-tabs--under-header { padding-top: 86px; }
@@ -394,7 +399,8 @@
   .rg-side .rg-side-title,
   .rg-side .rg-picked,
   .rg-side .rg-picked-empty,
-  .rg-side .rg-side-btns { display: none; }
+  .rg-side .rg-side-btns,
+  .rg-side .ex-pay-error { display: none; }
 
   .rg-float { position: fixed; right: 0; bottom: 0; left: 0; z-index: 900; display: block; padding: var(--space-12) var(--space-16) calc(var(--space-12) + env(safe-area-inset-bottom)); border-top: 1px solid var(--color-border-default); background: var(--color-bg-default); box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08); }
   .rg-float[hidden] { display: none; }
@@ -402,5 +408,6 @@
   .rg-float-total { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--space-12); font-size: 14px; color: var(--color-text-secondary); }
   .rg-float-total strong { font-weight: 700; color: var(--color-text-strong); }
   .rg-float-total > strong { font-size: 18px; color: var(--color-text-brand); }
+  .rg-float-msg { margin: 0 0 var(--space-8); }
   .rg-float-btns { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-8); }
 }

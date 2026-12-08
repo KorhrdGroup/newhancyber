@@ -18,6 +18,8 @@ export default function CartContent({ data }: { data: CartData }) {
   // 처음에는 결제할 수 있는 줄을 모두 고른 상태 (원본 샘플과 같다)
   const [checkedIds, setCheckedIds] = useState<string[]>(() => items.filter((i) => i.available).map((i) => i.id));
   const [isRemoving, startRemoving] = useTransition();
+  // 알림창(alert) 대신 「선택 삭제」 줄 아래 안내
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const { isOpen: isSidebarOpen } = useMobileMenu();
   const router = useRouter();
 
@@ -39,16 +41,17 @@ export default function CartContent({ data }: { data: CartData }) {
 
   const removeChecked = () => {
     if (data.source === "sample") {
-      alert("샘플 화면에서는 뺄 수 없어요.");
+      setRemoveError("샘플 화면에서는 뺄 수 없어요.");
       return;
     }
+    setRemoveError(null);
     const ids = checkedItems.map((i) => i.classId).filter((id): id is number => id !== null);
     // 확인 창은 띄우지 않는다 — 앱 안 브라우저는 확인 창을 막기도 하고, 뺀 과목은 수강신청에서 다시 담을 수 있다
     if (ids.length === 0) return;
     startRemoving(async () => {
       const result = await removeFromCart(ids);
       if (!result.ok) {
-        alert(result.message);
+        setRemoveError(result.message);
         // 로그인이 풀렸으면 다시 그려서 로그인 안내를 보인다
         if (result.needLogin) router.refresh();
         return;
@@ -89,6 +92,11 @@ export default function CartContent({ data }: { data: CartData }) {
                 선택 삭제
               </button>
             </div>
+            {removeError && (
+              <p className="ex-pay-error" role="alert">
+                {removeError}
+              </p>
+            )}
             {data.needLogin ? (
               <p className="ex-empty">
                 로그인하면 담아 둔 과목을 볼 수 있어요.

@@ -1,6 +1,6 @@
 "use client";
 
-/** SNS 채널 링크 (새 창). 주소가 아직 없는 채널(href 가 null)은 누르면 준비 중이라고 알린다 */
+/** SNS 채널 링크 (새 창). 주소가 아직 없는 채널(href 가 null)은 흐린 아이콘으로 두고 「준비 중」 풍선 도움말만 (알림창 없음) */
 export default function SocialLink({
   label,
   href,
@@ -20,16 +20,14 @@ export default function SocialLink({
     );
   }
   return (
-    <a
-      href="#"
-      role="button"
-      className={className}
-      onClick={(e) => {
-        e.preventDefault();
-        alert(`${label}는 준비 중이에요.`);
-      }}
+    <span
+      className={className ? `${className} social-link-off` : "social-link-off"}
+      role="link"
+      aria-disabled="true"
+      aria-label={`${label} (준비 중)`}
+      title={`${label} 준비 중`}
     >
       {children}
-    </a>
+    </span>
   );
 }

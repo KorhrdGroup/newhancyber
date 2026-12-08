@@ -4,7 +4,6 @@ import Link from "next/link";
 import { SUPPORT_PHONE } from "@/lib/contact";
 import DraftNote from "@/components/common/DraftNote";
 import { Badge } from "@/components/my-classroom/ClassroomUI";
-import { TodoButton } from "@/components/my-classroom/PopupActions";
 import PopupButton from "@/components/my-classroom/PopupButton";
 import type { PracticeDocRowView } from "@/components/my-classroom/popups/PracticeDocsTable";
 import { isDbConfigured } from "@/lib/db/client";
@@ -127,12 +126,8 @@ export default async function PracticeDocumentsPage() {
                       <td className="lx-doc-state">{row ? <Badge>{row.state}</Badge> : "-"}</td>
                       <td className={`lx-doc-form${doc.hasForm ? "" : " is-empty"}`}>
                         {doc.hasForm ? (
-                          // 서식 파일은 아직 없다 — 운영팀이 서식을 주면 연결
-                          <TodoButton className="lx-doc-dl" label="내려받기" message={`${doc.label} 서식 내려받기는`}>
-                            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden>
-                              <path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                            </svg>
-                          </TodoButton>
+                          // 서식 파일은 아직 없다 — 운영팀이 서식을 주면 내려받기 링크로 바꾼다
+                          <span className="lx-doc-wait">서식 준비 중</span>
                         ) : (
                           "-"
                         )}
