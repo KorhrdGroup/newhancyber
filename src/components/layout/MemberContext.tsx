@@ -28,6 +28,8 @@ export function MemberProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [member, setMember] = useState<CurrentMember | null | undefined>(undefined);
+  /** 로그아웃 실패 — n 이 늘 때마다 안내를 새로 붙여 다시 읽힌다. 실패한 화면(path)에서만 보이고, 다른 화면으로 가면 사라진다 */
+  const [logoutFail, setLogoutFail] = useState<{ n: number; path: string } | null>(null);
 
   useEffect(() => {
     let stale = false;
@@ -47,16 +49,30 @@ export function MemberProvider({ children }: { children: React.ReactNode }) {
       if (!res.ok) throw new Error(`logout ${res.status}`);
     } catch {
       // 쿠키가 그대로라 상태를 바꾸면 다음 화면에서 다시 로그인된 것처럼 보인다 — 바꾸지 않고 알린다
-      alert("로그아웃하지 못했어요. 잠시 뒤 다시 시도해 주세요.");
+      // (알림창 대신 머리말 아래 안내 — 앱 안 브라우저는 알림창을 막기도 한다)
+      setLogoutFail((prev) => ({ n: (prev?.n ?? 0) + 1, path: window.location.pathname }));
       return;
     }
+    setLogoutFail(null);
     setMember(null);
     router.push("/");
     router.refresh();
   }, [router]);
 
   const value = useMemo(() => ({ member, signOut }), [member, signOut]);
-  return <MemberContext.Provider value={value}>{children}</MemberContext.Provider>;
+  return (
+    <MemberContext.Provider value={value}>
+      {children}
+      {logoutFail && logoutFail.path === pathname && (
+        <div key={logoutFail.n} className="member-toast" role="alert">
+          <span>로그아웃하지 못했어요. 잠시 뒤 다시 시도해 주세요.</span>
+          <button type="button" onClick={() => setLogoutFail(null)} aria-label="안내 닫기">
+            ×
+          </button>
+        </div>
+      )}
+    </MemberContext.Provider>
+  );
 }
 
 export function useMember(): MemberState {

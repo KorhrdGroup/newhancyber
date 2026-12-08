@@ -459,6 +459,8 @@ function Notices({ boardPosts }: { boardPosts: MainBoardPosts }) {
 function Consult({ closed, onClose }: { closed: boolean; onClose: () => void }) {
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [pending, startTransition] = useTransition();
+  // 알림창(alert) 대신 입력칸 줄 아래 안내 — 앱 안 브라우저는 알림창을 막기도 한다
+  const [message, setMessage] = useState<{ text: string; ok: boolean; n: number } | null>(null);
 
   // 관리자 「간편 상담 관리」(dbo.consultations)로 들어간다 — src/app/consult/actions.ts
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
@@ -466,14 +468,15 @@ function Consult({ closed, onClose }: { closed: boolean; onClose: () => void }) 
     if (pending) return;
     const form = e.currentTarget;
     const data = new FormData(form);
+    const n = (message?.n ?? 0) + 1;
     startTransition(async () => {
       try {
         const result = await applyConsultation(data);
-        alert(result.message);
+        setMessage({ text: result.message, ok: result.ok, n });
         if (result.ok) form.reset();
         else if (result.field) (form.elements.namedItem(result.field) as HTMLElement | null)?.focus?.();
       } catch {
-        alert("지금은 상담 신청을 받을 수 없어요. 잠시 뒤 다시 시도해 주세요.");
+        setMessage({ text: "지금은 상담 신청을 받을 수 없어요. 잠시 뒤 다시 시도해 주세요.", ok: false, n });
       }
     });
   };
@@ -530,6 +533,11 @@ function Consult({ closed, onClose }: { closed: boolean; onClose: () => void }) 
         <button type="submit" className="sh-btn sh-btn--primary sh-consult-submit" disabled={pending}>
           {pending ? "신청 중…" : "상담 신청하기"}
         </button>
+        {message && (
+          <p key={message.n} className={`sh-consult-msg${message.ok ? "" : " is-error"}`} role="alert">
+            {message.text}
+          </p>
+        )}
       </form>
       <button type="button" className="sh-consult-close" aria-label="간편상담 닫기" onClick={onClose}>
         <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">

@@ -65,12 +65,17 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
   const { isOpen: isSidebarOpen } = useMobileMenu();
   const router = useRouter();
   const [isAdding, startAdding] = useTransition();
+  // 알림창(alert) 대신 장바구니 · 수강신청 버튼 위 안내 (PC 오른쪽 상자 · 휴대폰 아래 메뉴 둘 다)
+  // cart: 일부라도 담겼으면 「장바구니 보기」 링크를 붙인다 (못 담은 과목이 고른 목록에 남아 다시 눌러도 같은 안내가 나오므로)
+  const [notice, setNotice] = useState<{ text: string; n: number; cart?: boolean } | null>(null);
+  const say = (text: string, cart = false) => setNotice((prev) => ({ text, n: (prev?.n ?? 0) + 1, cart }));
   /**
    * 「장바구니」 — 고른 차수를 장바구니(회원별 DB)에 담고 장바구니 화면으로. 고른 게 없으면 그냥 장바구니로 간다.
    * 샘플(DB 없음)은 담지 않고 넘어가기만 한다.
    */
   const goCart = () => {
     const classIds = selectedCourses.map((c) => c.classId).filter((id): id is number => id !== null);
+    setNotice(null);
     if (classIds.length === 0) {
       router.push("/course-registration/cart");
       return;
@@ -79,13 +84,16 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
       const result = await addToCart(classIds);
       // 장바구니는 회원별(DB) — 로그인하고 수강신청 화면으로 돌아와 다시 담는다
       if (result.needLogin) {
-        alert(result.message);
         router.push(`/member/login?next=${encodeURIComponent("/course-registration/register")}`);
         return;
       }
       // 다 담았으면 조용히 넘어가고, 일부만 담았거나 못 담았으면 까닭을 알린다
-      if (!result.ok || result.message !== "장바구니에 담았어요.") alert(result.message);
-      if (result.ok) router.push("/course-registration/cart");
+      // 일부만 담았으면 장바구니 화면에서 까닭을 볼 수 없으니 여기 머물러 안내하고 「장바구니 보기」 링크를 둔다
+      if (!result.ok || result.message !== "장바구니에 담았어요.") {
+        say(result.message, result.ok);
+        return;
+      }
+      router.push("/course-registration/cart");
     });
   };
 
@@ -100,9 +108,10 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
     }
     const classIds = selectedCourses.map((c) => c.classId).filter((id): id is number => id !== null);
     if (classIds.length === 0) {
-      alert("수강신청할 과목을 골라 주세요.");
+      say("수강신청할 과목을 골라 주세요.");
       return;
     }
+    setNotice(null);
     router.push(`/course-registration/payment?c=${classIds.join(".")}`);
   };
 
@@ -124,7 +133,9 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
   const selectable = filteredCourses.filter((course) => !course.closed);
   const allFilteredSelected = selectable.length > 0 && selectable.every(isSelected);
 
-  const setCourseSelected = (course: Course, selected: boolean) =>
+  // 고른 과목이 바뀌면 지난 안내(「과목을 골라 주세요」 · 장바구니 결과)는 지운다
+  const setCourseSelected = (course: Course, selected: boolean) => {
+    setNotice(null);
     setSelectedIds((prev) =>
       selected
         ? prev.includes(course.id) || course.closed
@@ -132,18 +143,22 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
           : [...prev, course.id]
         : prev.filter((id) => id !== course.id),
     );
+  };
 
   // 원본: 강의계획서 전체선택은 지금 보이는 과목만 담거나 뺀다 (마감 과목은 담지 않는다)
-  const setFilteredSelected = (selected: boolean) =>
+  const setFilteredSelected = (selected: boolean) => {
+    setNotice(null);
     setSelectedIds((prev) => {
       const ids = selectable.map((course) => course.id);
       return selected ? [...prev, ...ids.filter((id) => !prev.includes(id))] : prev.filter((id) => !ids.includes(id));
     });
+  };
 
   // 학기를 바꾸면 고른 과목을 비운다 — 한 번에 한 학기만 신청
   const changeSemester = (key: string) => {
     setActiveSemester(key);
     setSelectedIds([]);
+    setNotice(null);
     setCategory("all");
     setMajorPopup(null);
   };
@@ -391,6 +406,17 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                     <strong>{formatPrice(totalPrice - discount)}원</strong>
                   </div>
                 </div>
+                {notice && (
+                  <p key={notice.n} className="ex-pay-error" role="alert">
+                    {notice.text}
+                    {notice.cart && (
+                      <>
+                        {" "}
+                        <Link href="/course-registration/cart">장바구니 보기</Link>
+                      </>
+                    )}
+                  </p>
+                )}
                 {/* 「장바구니」는 고른 차수를 담고, 「수강신청」은 고른 차수로 바로 결제하기 화면 */}
                 <div className="rg-side-btns">
                   <button type="button" className="ds-btn ds-btn--secondary ds-btn--lg" onClick={goCart} disabled={isAdding}>
@@ -424,6 +450,17 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
               <strong>{formatPrice(totalPrice)}원</strong>
             </div>
           </div>
+        )}
+        {notice && (
+          <p key={notice.n} className="ex-pay-error rg-float-msg" role="alert">
+            {notice.text}
+            {notice.cart && (
+              <>
+                {" "}
+                <Link href="/course-registration/cart">장바구니 보기</Link>
+              </>
+            )}
+          </p>
         )}
         <div className="rg-float-btns">
           <button type="button" className="ds-btn ds-btn--secondary ds-btn--lg" onClick={goCart} disabled={isAdding}>
