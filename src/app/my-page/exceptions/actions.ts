@@ -18,6 +18,7 @@ import {
 } from "@/lib/exceptionOptions";
 import { isValidIp, trustedIp } from "@/lib/ip";
 import { getCurrentMember } from "@/lib/memberAuth";
+import { cleanFileName, FILE_KINDS } from "@/lib/uploadFile";
 
 /**
  * 각종 예외 신청 저장 — 마이페이지 공인인증서 예외 · 중복 PC 등록 · 공결 및 추가시험 신청서.
@@ -35,26 +36,8 @@ const NOT_NOW = "지금은 신청을 받을 수 없어요. 잠시 뒤 다시 시
 const fail = (message: string, field?: string): ExceptionApplyResult => ({ ok: false, message, field });
 const text = (fd: FormData, key: string, max: number) => String(fd.get(key) ?? "").replace(/\r\n?/g, "\n").trim().slice(0, max + 1);
 
-/** 파일 종류 — 확장자와 앞머리가 맞는 것만, 저장할 종류 이름은 서버가 정한다(관리자 내려받기가 이 값을 쓴다) */
-const OLE = (b: Buffer) => b.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
-const ZIP = (b: Buffer) => b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
-const FILE_KINDS: Record<(typeof EXCEPTION_FILE_EXTENSIONS)[number], { type: string; magic: (b: Buffer) => boolean }> = {
-  pdf: { type: "application/pdf", magic: (b) => b.subarray(0, 5).toString("latin1") === "%PDF-" },
-  jpg: { type: "image/jpeg", magic: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  jpeg: { type: "image/jpeg", magic: (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
-  png: { type: "image/png", magic: (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
-  gif: { type: "image/gif", magic: (b) => b.subarray(0, 4).toString("latin1") === "GIF8" },
-  hwp: { type: "application/x-hwp", magic: OLE },
-  hwpx: { type: "application/vnd.hancom.hwpx", magic: ZIP },
-  doc: { type: "application/msword", magic: OLE },
-  docx: { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", magic: ZIP },
-  xls: { type: "application/vnd.ms-excel", magic: OLE },
-  xlsx: { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", magic: ZIP },
-};
-
-/** 파일 이름 — 경로 · 제어 문자를 빼고 200자 안 (확장자는 남긴다) */
-const cleanName = (name: string) =>
-  (name.split(/[\\/]/).pop() ?? "").replace(/[\u0000-\u001f\u007f"<>|*?:]/g, "").trim().slice(-200) || "증빙서류";
+/** 파일 종류 · 이름 정리는 실습 서류와 같이 쓴다 (src/lib/uploadFile.ts) */
+const cleanName = (name: string) => cleanFileName(name, "증빙서류");
 
 const isYmd = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T00:00:00Z`)) && new Date(`${v}T00:00:00Z`).toISOString().startsWith(v);
 
@@ -163,7 +146,7 @@ export async function applyException(formData: FormData): Promise<ExceptionApply
     if (fileRaw.size > EXCEPTION_FILE_MAX) return fail("파일은 4MB 까지 올릴 수 있어요.", "file");
     const fileName = cleanName(fileRaw.name);
     const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
-    const kindInfo = FILE_KINDS[ext as keyof typeof FILE_KINDS];
+    const kindInfo = (EXCEPTION_FILE_EXTENSIONS as readonly string[]).includes(ext) ? FILE_KINDS[ext as keyof typeof FILE_KINDS] : undefined;
     if (!kindInfo) return fail("올릴 수 없는 파일 형식이에요.", "file");
     const data = Buffer.from(await fileRaw.arrayBuffer());
     if (!kindInfo.magic(data)) return fail(`「${fileName}」: 파일 내용이 확장자(.${ext})와 맞지 않아요.`, "file");

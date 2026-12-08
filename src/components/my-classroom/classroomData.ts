@@ -399,15 +399,6 @@ export const surveyQuestions = [
 
 export const surveyScale = ["매우 그렇다", "그렇다", "보통", "그렇지 않다", "전혀 그렇지 않다"];
 
-export const practiceDocs: PracticeDoc[] = [
-  { id: "basic", name: "기본정보", description: "실습생 인적사항과 희망 실습 지역", status: "제출 완료", submittedAt: "2026.11.13" },
-  { id: "transcript", name: "성적증명서", description: "사회복지 필수 과목 이수가 보이는 성적증명서", status: "제출 완료", submittedAt: "2026.11.13" },
-  { id: "privacy", name: "개인정보활용동의서", description: "실습기관 배정을 위한 개인정보 제공 동의", status: "반려", submittedAt: "2026.11.13", note: "서명이 빠졌어요. 서명한 뒤 다시 올려 주세요." },
-  { id: "profile", name: "실습생 프로파일", description: "자기소개와 실습 목표", status: "미제출" },
-  { id: "schedule", name: "실습일정표", description: "실습 기간과 요일별 시간", status: "미제출" },
-  { id: "agency", name: "실습기관현황서", description: "실습기관 정보와 실습지도자 자격", status: "미제출" },
-];
-
 export function getSyllabus(courseId: string): Syllabus {
   const course = getCourse(courseId);
   return {

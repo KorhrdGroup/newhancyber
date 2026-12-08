@@ -200,7 +200,7 @@ export default function SignupForm() {
 
   return (
     <FieldErrorContext.Provider value={{ error: submitError, clear: () => setSubmitError(null) }}>
-      <form className="signup-panel" id="signupForm" onSubmit={handleSubmit}>
+      <form method="post" className="signup-panel" id="signupForm" onSubmit={handleSubmit}>
         <Script src={DAUM_POSTCODE_SRC} strategy="afterInteractive" />
 
         <section className="pp-box mp-form">

@@ -4,10 +4,11 @@ import { getPool, sql } from "./client";
 
 /**
  * 간편 상담 신청 — dbo.consultations (DB 002). 관리자 「상담 관리 › 간편 상담 관리」(/coun/coun_mng)가 본다.
- * 안내판 9장 11/19 요청: source 는 학습상담 · 간편 무료 학습상담 · 랜딩상담 중 하나, status 는 넣지 않으면 「상담 대기」.
+ * 안내판 9장 11/19 요청: source 는 학습상담 · 간편 무료 학습상담 · 랜딩상담 · 불편사항(DB 030) 중 하나, status 는 넣지 않으면 「상담 대기」.
  */
 export interface NewConsultation {
-  source: "학습상담" | "간편 무료 학습상담" | "랜딩상담";
+  /** 불편사항 = 푸터 불편사항 접수 (DB 030 — 그 전에는 CHECK 에 걸려 저장 실패) */
+  source: "학습상담" | "간편 무료 학습상담" | "랜딩상담" | "불편사항";
   category: string | null;
   courseInterest: string | null;
   name: string;

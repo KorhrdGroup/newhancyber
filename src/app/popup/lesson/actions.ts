@@ -3,6 +3,7 @@
 import { isDbConfigured } from "@/lib/db/client";
 import { recordLessonProgress } from "@/lib/db/lessons";
 import { getCurrentMember } from "@/lib/memberAuth";
+import { checkPcGate, PC_GATE_MESSAGE } from "@/lib/pcGate";
 
 /**
  * 학습창이 15초마다 · 멈출 때 보내는 학습 기록 (src/lib/db/lessons.ts recordLessonProgress).
@@ -14,6 +15,8 @@ export interface ProgressResult {
   watchedSeconds?: number;
   completed?: boolean;
   progress?: number;
+  /** PC 확인에 막혔을 때 보여 줄 안내 — 있으면 화면이 다시 보내기를 멈춘다 */
+  gate?: string;
 }
 
 export async function recordProgressAction(classId: number, pageId: number, deltaSeconds: number, position: number): Promise<ProgressResult> {
@@ -27,6 +30,8 @@ export async function recordProgressAction(classId: number, pageId: number, delt
   try {
     const member = await getCurrentMember();
     if (!member) return { ok: false };
+    const gate = await checkPcGate(member.memberId);
+    if (gate !== "ok") return { ok: false, gate: PC_GATE_MESSAGE[gate] };
     const r = await recordLessonProgress(member.memberId, c, p, delta, pos);
     return r.ok ? { ok: true, watchedSeconds: r.watchedSeconds, completed: r.completed, progress: r.progress } : { ok: false };
   } catch (err) {

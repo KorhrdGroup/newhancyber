@@ -49,7 +49,7 @@ export default function LearningDesignContent() {
           <StepTiles items={designSteps.map((step) => ({ icon: step.icon, title: step.title, desc: step.desc }))} />
         </section>
 
-        <form className="ex-box ex-design-form" id="consultation-form" onSubmit={handleSubmit}>
+        <form method="post" className="ex-box ex-design-form" id="consultation-form" onSubmit={handleSubmit}>
           <h2 className="ex-section-title">학습설계 신청서</h2>
 
           <div className="ex-field-grid">

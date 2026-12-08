@@ -499,7 +499,7 @@ function Consult({ closed, onClose }: { closed: boolean; onClose: () => void }) 
           </label>
         </div>
       </div>
-      <form id="sh-consult-form" className="sh-consult-form" onSubmit={handleSubmit}>
+      <form method="post" id="sh-consult-form" className="sh-consult-form" onSubmit={handleSubmit}>
         <input type="text" name="name" placeholder="이름" aria-label="이름" required maxLength={50} />
         <input type="tel" name="phone" placeholder="연락처" aria-label="연락처 (숫자만)" required maxLength={13} />
         <select name="interest" aria-label="관심분야" required defaultValue="">

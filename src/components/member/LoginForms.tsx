@@ -18,6 +18,9 @@ const authMethods: { key: AuthMethod; label: string }[] = [
 /** next — 로그인한 뒤 돌아갈 홈페이지 주소 (예: 장바구니). 서버 액션이 같은 사이트 주소인지 다시 본다(safeNext) */
 export default function LoginForms({ next }: { next?: string }) {
   const [authMethod, setAuthMethod] = useState<AuthMethod>("cert");
+  // 아직 연동 전인 로그인 방법 안내 — 알림창 대신 화면 안에(n 은 같은 문구도 화면 읽기 프로그램이 다시 읽게)
+  const [notice, setNotice] = useState<{ where: "cert" | "sns"; text: string; n: number } | null>(null);
+  const say = (where: "cert" | "sns", text: string) => setNotice((prev) => ({ where, text, n: (prev?.n ?? 0) + 1 }));
 
   // form 의 action 에 서버 액션을 바로 건다 — 화면 스크립트가 아직 준비되기 전에 눌러도 POST 로 서버에 가고
   // (주소창에 비밀번호가 붙지 않는다), 틀렸을 때는 돌려받은 아이디를 다시 채운다.
@@ -26,12 +29,12 @@ export default function LoginForms({ next }: { next?: string }) {
   const handleCertLogin = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     // TODO: 공동 인증서(certUserId) · 간편 인증 모듈 연동. 원본도 간편 인증은 "모듈을 연동해 주세요." 상태
-    alert(authMethod === "cert" ? "공동 인증서 로그인 연동 전입니다." : "간편 인증 로그인 연동 전입니다.");
+    say("cert", authMethod === "cert" ? "공동 인증서 로그인은 준비 중이에요. 일반 로그인을 이용해 주세요." : "간편 인증 로그인은 준비 중이에요. 일반 로그인을 이용해 주세요.");
   };
 
   // TODO: 네이버/카카오 로그인 URL 로 이동
   const handleSnsLogin = (provider: "naver" | "kakao") => () => {
-    alert(`${provider === "naver" ? "네이버" : "카카오"} 로그인 연동 전입니다.`);
+    say("sns", `${provider === "naver" ? "네이버" : "카카오"} 로그인은 준비 중이에요. 일반 로그인을 이용해 주세요.`);
   };
 
   return (
@@ -75,7 +78,7 @@ export default function LoginForms({ next }: { next?: string }) {
 
       <section className="member-col member-col--cert">
         <h2 className="member-col-title">인증서 · 간편 인증 로그인</h2>
-        <form className="member-form" onSubmit={handleCertLogin}>
+        <form method="post" className="member-form" onSubmit={handleCertLogin}>
           <ButtonTabs items={authMethods} active={authMethod} onSelect={(k) => setAuthMethod(k as AuthMethod)} ariaLabel="인증 방법" />
           <input
             type="text"
@@ -89,6 +92,11 @@ export default function LoginForms({ next }: { next?: string }) {
           <button type="submit" className="ds-btn ds-btn--primary ds-btn--lg member-submit">
             로그인
           </button>
+          {notice?.where === "cert" && (
+            <p key={notice.n} className="login-error" role="status">
+              {notice.text}
+            </p>
+          )}
         </form>
       </section>
 
@@ -104,6 +112,11 @@ export default function LoginForms({ next }: { next?: string }) {
             <span className="member-sns-text">카카오 로그인</span>
           </button>
         </div>
+        {notice?.where === "sns" && (
+          <p key={notice.n} className="login-error" role="status">
+            {notice.text}
+          </p>
+        )}
       </section>
     </div>
   );

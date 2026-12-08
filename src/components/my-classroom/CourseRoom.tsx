@@ -1,5 +1,9 @@
 import Link from "next/link";
 import { getMyCourseRoom } from "@/lib/classroom";
+import { isDbConfigured } from "@/lib/db/client";
+import { getCurrentMember } from "@/lib/memberAuth";
+import { checkPcGate } from "@/lib/pcGate";
+import PcGateNotice from "./PcGateNotice";
 import { Badge, ProgressBar } from "./ClassroomUI";
 import { TodoButton } from "./PopupActions";
 import PopupButton from "./PopupButton";
@@ -30,6 +34,21 @@ function assessmentHref(courseId: string, a: Assessment, isDb: boolean) {
  */
 export default async function CourseRoom({ courseId, mode }: { courseId: string; mode: "study" | "review" }) {
   const { course, lessons, attendance, attendSummary, assessments } = await getMyCourseRoom(courseId, mode);
+  // 같은 IP 막기 · 등록 기기 확인 (DB 009 · 032) — 내 수강인지 본 뒤에
+  const member = isDbConfigured() ? await getCurrentMember() : null;
+  const gate = member ? await checkPcGate(member.memberId) : "ok";
+  if (gate !== "ok") {
+    return (
+      <main className="wrapper">
+        <div className="container cr-page">
+          <Link href={mode === "review" ? "/my-classroom/finished" : "/my-classroom"} className="cr-back">
+            ← 과목 목록
+          </Link>
+          <PcGateNotice gate={gate} />
+        </div>
+      </main>
+    );
+  }
   const isReview = mode === "review";
   const weeks = Array.from(new Set(lessons.map((l) => l.week)));
   const isDbRoom = attendSummary !== null;

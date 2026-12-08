@@ -57,7 +57,7 @@ export default function LearningDesignLookup() {
     <>
       <section className="ex-box">
         <h2 className="ex-section-title">신청 내역 조회</h2>
-        <form
+        <form method="post"
           className="ex-lookup"
           onSubmit={handleSubmit}
           onChange={(e) => message?.field && (e.target as HTMLElement).getAttribute("name") === message.field && setMessage({ ...message, field: undefined })}

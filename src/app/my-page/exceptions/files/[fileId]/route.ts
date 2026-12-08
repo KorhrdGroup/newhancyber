@@ -1,6 +1,7 @@
 import { isDbConfigured } from "@/lib/db/client";
 import { readMyExceptionFile } from "@/lib/db/exceptions";
 import { getCurrentMember } from "@/lib/memberAuth";
+import { attachmentHeaders } from "@/lib/uploadFile";
 
 /**
  * 각종 예외 신청 증빙 서류 받기 — 로그인 회원 자기 신청의 첨부만. 남의 파일 · 없는 번호는 404.
@@ -23,15 +24,5 @@ export async function GET(_req: Request, { params }: { params: Promise<{ fileId:
   }
   if (!file) return new Response("파일을 찾을 수 없습니다.", { status: 404 });
 
-  const asciiName = file.fileName.replace(/[^\x20-\x7e]/g, "_").replace(/["\\]/g, "_") || "file";
-  const utf8Name = encodeURIComponent(file.fileName).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
-  return new Response(new Uint8Array(file.data), {
-    headers: {
-      "Content-Type": "application/octet-stream",
-      "Content-Length": String(file.data.length),
-      "Content-Disposition": `attachment; filename="${asciiName}"; filename*=UTF-8''${utf8Name}`,
-      "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "private, no-store",
-    },
-  });
+  return new Response(new Uint8Array(file.data), { headers: attachmentHeaders(file.fileName, file.data.length) });
 }

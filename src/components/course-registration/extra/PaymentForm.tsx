@@ -113,7 +113,7 @@ export default function PaymentForm({
   };
 
   return (
-    <form className="ex-pay ex-pay--float" onSubmit={handleSubmit}>
+    <form method="post" className="ex-pay ex-pay--float" onSubmit={handleSubmit}>
       <div className="ex-pay-main">
         <section className="ex-box">
           <div className="ex-order-head">

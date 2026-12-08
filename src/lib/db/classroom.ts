@@ -53,6 +53,8 @@ export interface EnrollmentRow {
   contentId: number | null;
   /** 관리자 「성적 보고」에서 확정했는지 (conf_grades.confirmed_at) — 성적증명서는 확정된 것만 */
   gradeConfirmed: boolean;
+  /** 실습 사전 서류를 다 냈는지 — 1 · 2차 묶음마다 「완료」거나 그 묶음 체크가 모두 켜짐(팝업 n/5 와 같은 기준, 실습 과목이 아니면 0) */
+  practiceDocsDone: boolean;
 }
 
 /** 그 회원의 수강 (classId 를 주면 그 차수 하나) — 최근 학기부터 */
@@ -73,7 +75,12 @@ export async function readEnrollments(memberId: number, classId: number | null =
       CAST(g.w_quiz AS INT) AS wQuiz, CAST(g.w_discussion AS INT) AS wDiscussion, CAST(g.w_activity AS INT) AS wActivity,
       co.content_id AS contentId,
       CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.conf_grades cg WHERE cg.enrollment_id = e.enrollment_id AND cg.confirmed_at IS NOT NULL)
-                THEN 1 ELSE 0 END AS BIT) AS gradeConfirmed
+                THEN 1 ELSE 0 END AS BIT) AS gradeConfirmed,
+      CAST(CASE WHEN co.is_practice = 1 AND EXISTS (
+                  SELECT 1 FROM dbo.practicum_records pr WHERE pr.enrollment_id = e.enrollment_id
+                    AND (pr.pre1_status = N'완료' OR (pr.doc_transcript = 1 AND pr.doc_privacy = 1 AND pr.doc_profile = 1))
+                    AND (pr.pre2_status = N'완료' OR (pr.doc_schedule = 1 AND pr.doc_agency = 1)))
+                THEN 1 ELSE 0 END AS BIT) AS practiceDocsDone
     FROM dbo.enrollments e
     JOIN dbo.classes cl ON cl.class_id = e.class_id
     JOIN dbo.semesters s ON s.semester_id = cl.semester_id
