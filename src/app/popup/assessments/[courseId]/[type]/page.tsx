@@ -4,6 +4,9 @@ import { Badge } from "@/components/my-classroom/ClassroomUI";
 import { blockedReason, getMyAssessment, KIND_TO_TYPE } from "@/lib/classroom";
 import { readDiscussionPosts, WRITING_KINDS, type LearnerAssessment } from "@/lib/db/assessments";
 import PopupShell from "@/components/my-classroom/PopupShell";
+import PcGateNotice from "@/components/my-classroom/PcGateNotice";
+import { getCurrentMember } from "@/lib/memberAuth";
+import { checkPcGate } from "@/lib/pcGate";
 import ExamSheet from "@/components/my-classroom/popups/ExamSheet";
 import WriteForm from "@/components/my-classroom/popups/WriteForm";
 import {
@@ -124,6 +127,16 @@ async function DbAssessment({ la, courseId }: { la: LearnerAssessment; courseId:
   // 시험 종류는 유의사항 → 시험지로
   if (!(WRITING_KINDS as readonly string[]).includes(la.kind)) redirect(`/popup/exam/${courseId}/${type}/notice?a=${la.assessmentId}`);
   const label = assessmentLabels[type];
+  // 강의실 · 학습창 · 시험과 같은 기기 · 같은 IP 확인
+  const member = await getCurrentMember();
+  const gate = member ? await checkPcGate(member.memberId) : "ok";
+  if (gate !== "ok") {
+    return (
+      <PopupShell title={label} sub={la.courseName} footer={null}>
+        <PcGateNotice gate={gate} />
+      </PopupShell>
+    );
+  }
   const blocked = blockedReason(la);
   const done = la.submissionStatus === "제출 완료" || la.submissionStatus === "채점 완료";
   const status = done ? "참여 완료" : la.phase === "before" ? "기간 전" : la.phase === "closed" ? "기간 종료" : "참여 전";

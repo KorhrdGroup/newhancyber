@@ -8,6 +8,8 @@ import { getCourse, getLesson, getLessons } from "@/components/my-classroom/clas
 import { isDbConfigured } from "@/lib/db/client";
 import { readLessonPlayer, type PlayerLesson } from "@/lib/db/lessons";
 import { getCurrentMember } from "@/lib/memberAuth";
+import PcGateNotice from "@/components/my-classroom/PcGateNotice";
+import { checkPcGate } from "@/lib/pcGate";
 import { signedVideoUrl, videoKeyOf } from "@/lib/video";
 
 export const metadata: Metadata = { title: "차시 학습" };
@@ -60,6 +62,14 @@ export default async function LessonPopup({
     if (!member) redirect(`/member/login?next=${encodeURIComponent(`/popup/lesson/${classId}/${lid}`)}`);
     const data = await readLessonPlayer(member.memberId, classId, lid);
     if (!data) notFound();
+    const gate = await checkPcGate(member.memberId);
+    if (gate !== "ok") {
+      return (
+        <PopupShell title="차시 학습" sub={data.courseName}>
+          <PcGateNotice gate={gate} />
+        </PopupShell>
+      );
+    }
     const { page } = await searchParams;
     const pageNo = Number(Array.isArray(page) ? page[0] : page);
     const current = data.pages.find((p) => p.pageId === pageNo) ?? data.pages[0];

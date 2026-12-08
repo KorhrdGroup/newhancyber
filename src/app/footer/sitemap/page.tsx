@@ -46,7 +46,6 @@ const sections: { title: string; links: NavLink[] }[] = [
     title: "학습지원",
     links: [
       { label: "공지사항", href: "/learning-support/notice" },
-      { label: "관련기관 소식", href: "/learning-support/notice/news" },
       { label: "학사일정", href: "/learning-support/schedule" },
       { label: "연간 학사일정", href: "/learning-support/schedule/annual" },
       { label: "FAQ", href: "/learning-support/faq" },

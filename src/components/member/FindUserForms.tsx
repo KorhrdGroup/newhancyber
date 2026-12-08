@@ -24,7 +24,7 @@ export default function FindUserForms() {
     <div className="member-cols member-cols--2">
       <section className="member-col">
         <h2 className="member-col-title">아이디 찾기</h2>
-        <form className="member-form" onSubmit={handleFindId}>
+        <form method="post" className="member-form" onSubmit={handleFindId}>
           <input type="text" id="findIdName" name="findIdName" className="ds-input" placeholder="이름을 입력해주세요." aria-label="이름" required />
           <input
             type="tel"
@@ -48,7 +48,7 @@ export default function FindUserForms() {
 
       <section className="member-col">
         <h2 className="member-col-title">비밀번호 재발급</h2>
-        <form className="member-form" onSubmit={handleFindPassword}>
+        <form method="post" className="member-form" onSubmit={handleFindPassword}>
           <input type="text" id="findPwName" name="findPwName" className="ds-input" placeholder="이름을 입력해주세요." aria-label="이름" required />
           <input
             type="text"

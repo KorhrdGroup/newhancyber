@@ -4,7 +4,8 @@ import type { NavLink } from "@/types/navigation";
 /** 학습지원 화면끼리 묶는 탭 줄 (주소가 다른 화면을 오간다) */
 export const noticeTabs: NavLink[] = [
   { label: "공지사항", href: "/learning-support/notice" },
-  { label: "관련기관 소식", href: "/learning-support/notice/news" },
+  // 옛 「관련기관 소식」 자리 — 관리자에서 「실습 공지사항」으로 바뀌어(11/23) 실습지원 화면으로 보낸다(12/8 사용자 결정)
+  { label: "실습공지사항", href: "/practice-support/notice" },
 ];
 
 export const scheduleTabs: NavLink[] = [

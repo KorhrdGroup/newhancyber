@@ -4,6 +4,8 @@ import PopupShell from "@/components/my-classroom/PopupShell";
 import ExamSheet from "@/components/my-classroom/popups/ExamSheet";
 import { examRules, getCourse, getExamQuestions } from "@/components/my-classroom/classroomData";
 import { blockedReason, getMyAssessment } from "@/lib/classroom";
+import { getCurrentMember } from "@/lib/memberAuth";
+import { checkPcGate } from "@/lib/pcGate";
 import { readQuestions } from "@/lib/db/assessments";
 
 export const metadata: Metadata = { title: "시험 응시" };
@@ -26,6 +28,8 @@ export default async function ExamPopup({
   if (la) {
     const notice = `/popup/exam/${courseId}/${examType}/notice?a=${la.assessmentId}`;
     if (la.submissionStatus !== "응시 중" || blockedReason(la)) redirect(notice);
+    const member = await getCurrentMember();
+    if (member && (await checkPcGate(member.memberId)) !== "ok") redirect(notice); // 유의사항이 막힌 까닭을 보여 준다
     const questions = await readQuestions(la.assessmentId);
     return (
       <PopupShell title={la.title} sub={la.courseName} footer={null}>

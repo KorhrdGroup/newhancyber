@@ -3,6 +3,7 @@
 import { submitExam, startExam, submitWriting } from "@/lib/db/assessments";
 import { isDbConfigured } from "@/lib/db/client";
 import { getCurrentMember } from "@/lib/memberAuth";
+import { checkPcGate, PC_GATE_MESSAGE } from "@/lib/pcGate";
 
 /**
  * 시험 · 과제 참여 서버 액션 (src/lib/db/assessments.ts). 회원 번호는 로그인 쿠키에서만,
@@ -38,6 +39,8 @@ export async function startExamAction(classId: number, assessmentId: number): Pr
   try {
     const member = await getCurrentMember();
     if (!member) return { ok: false, needLogin: true, message: "로그인한 뒤 시험을 볼 수 있어요." };
+    const gate = await checkPcGate(member.memberId);
+    if (gate !== "ok") return { ok: false, message: PC_GATE_MESSAGE[gate] };
     const r = await startExam(member.memberId, k.c, k.a);
     if (r === "ok") return { ok: true, message: "" };
     return { ok: false, message: r === "done" ? "이미 답안을 제출한 시험이에요." : NOT_ALLOWED };
@@ -47,7 +50,10 @@ export async function startExamAction(classId: number, assessmentId: number): Pr
   }
 }
 
-/** 답안 제출 — answers: { question_id: 답 } (객관식은 보기 번호 1부터) */
+/**
+ * 답안 제출 — answers: { question_id: 답 } (객관식은 보기 번호 1부터).
+ * PC 확인(checkPcGate)은 시작 · 시험지 화면에서만 — 응시 도중 같은 IP 판정이 바뀌어도 답안을 잃지 않게 제출은 막지 않는다.
+ */
 export async function submitExamAction(classId: number, assessmentId: number, answers: Record<string, string>): Promise<ParticipationResult> {
   if (!isDbConfigured()) return { ok: false, message: "지금은 답안을 낼 수 없어요." };
   const k = ids(classId, assessmentId);
@@ -86,6 +92,8 @@ export async function submitWritingAction(classId: number, assessmentId: number,
   try {
     const member = await getCurrentMember();
     if (!member) return { ok: false, needLogin: true, message: "로그인한 뒤 제출할 수 있어요." };
+    const gate = await checkPcGate(member.memberId);
+    if (gate !== "ok") return { ok: false, message: PC_GATE_MESSAGE[gate] };
     const r = await submitWriting(member.memberId, k.c, k.a, body);
     if (r === "ok") return { ok: true, message: "제출했어요. 기간 안에는 고쳐서 다시 낼 수 있어요." };
     return { ok: false, message: r === "graded" ? "이미 채점이 끝나 고칠 수 없어요." : NOT_ALLOWED };

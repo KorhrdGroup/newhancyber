@@ -51,7 +51,7 @@ export default function InquiryWriteForm() {
   };
 
   return (
-    <form className="lx-panel lx-form" onSubmit={handleSubmit}>
+    <form method="post" className="lx-panel lx-form" onSubmit={handleSubmit}>
       <div className="lx-field">
         <label className="ds-label" htmlFor="inquiry-title">
           제목

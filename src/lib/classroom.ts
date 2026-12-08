@@ -97,6 +97,7 @@ function toCourse(e: EnrollmentRow): Course {
     creditRecognition: e.creditApplyDate ? `${e.creditApplyDate} 신청` : "-",
     degreeTiming: e.degreeApplyDate ? `${e.degreeApplyDate} 신청` : "-",
     isPractice: e.isPractice,
+    practiceDocsDone: e.practiceDocsDone,
     status: e.status,
     grade:
       finished && e.totalScore !== null

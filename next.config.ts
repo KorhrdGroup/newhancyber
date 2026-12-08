@@ -31,6 +31,9 @@ const nextConfig: NextConfig = {
   async redirects() {
     return [
       { source: "/index.html", destination: "/", permanent: true },
+      // 옛 「관련기관 소식」 → 실습공지사항 (관리자 게시판이 11/23 「실습 공지사항」으로 바뀜, 12/8 사용자 결정)
+      { source: "/learning-support/notice/news", destination: "/practice-support/notice", permanent: false },
+      { source: "/learning-support/notice/news/:id", destination: "/practice-support/notice", permanent: false },
       ...renamedPages.map(([source, destination]) => ({
         source,
         destination,

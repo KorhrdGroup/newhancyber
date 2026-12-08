@@ -3,6 +3,9 @@ import PopupShell from "@/components/my-classroom/PopupShell";
 import ExamNoticeStart from "@/components/my-classroom/popups/ExamNoticeStart";
 import { examRules, getAssessments, getCourse } from "@/components/my-classroom/classroomData";
 import { blockedReason, getMyAssessment } from "@/lib/classroom";
+import PcGateNotice from "@/components/my-classroom/PcGateNotice";
+import { getCurrentMember } from "@/lib/memberAuth";
+import { checkPcGate } from "@/lib/pcGate";
 
 export const metadata: Metadata = { title: "시험 유의사항" };
 
@@ -30,6 +33,15 @@ export default async function ExamNoticePopup({
   const la = await getMyAssessment(courseId, a, `/popup/exam/${courseId}/${examType}/notice?a=${a ?? ""}`);
 
   if (la) {
+    const member = await getCurrentMember();
+    const gate = member ? await checkPcGate(member.memberId) : "ok";
+    if (gate !== "ok") {
+      return (
+        <PopupShell title={`${la.title} 유의사항`} sub={la.courseName}>
+          <PcGateNotice gate={gate} />
+        </PopupShell>
+      );
+    }
     const blocked = blockedReason(la);
     const done = la.submissionStatus === "제출 완료" || la.submissionStatus === "채점 완료";
     return (

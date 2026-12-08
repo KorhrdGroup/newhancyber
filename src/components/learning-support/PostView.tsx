@@ -41,7 +41,7 @@ function NavRow({ label, link }: { label: string; link?: PostNavLink }) {
   );
 }
 
-/** 게시글 상세 (공지사항·관련기관 소식·학사일정·서식자료실). 디자인 시스템 색·간격·버튼으로 그린다 */
+/** 게시글 상세 (공지사항·실습공지사항·학사일정·서식자료실). 디자인 시스템 색·간격·버튼으로 그린다 */
 export default function PostView({ title, date, fileName, files, prev, next, meta, listHref, framed = true, className, children }: PostViewProps) {
   const fileValue = files ? (
     files.length > 0 ? (

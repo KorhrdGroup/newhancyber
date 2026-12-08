@@ -46,6 +46,8 @@ export default function LessonPlayer({
   const [completed, setCompleted] = useState(initialCompleted);
   const [broken, setBroken] = useState(false);
   const [saveError, setSaveError] = useState(false);
+  const [gateMessage, setGateMessage] = useState<string | null>(null);
+  const blocked = useRef(false);
   /** 아직 보내지 않은 재생 시간(초) · 재생 중이면 마지막으로 잰 시각 */
   const pending = useRef(0);
   const lastTick = useRef<number | null>(null);
@@ -63,7 +65,7 @@ export default function LessonPlayer({
 
   const flush = useCallback(async () => {
     tick();
-    if (!canRecord || sending.current) return;
+    if (!canRecord || sending.current || blocked.current) return;
     const delta = Math.floor(pending.current);
     if (delta < 1) return;
     sending.current = true;
@@ -74,6 +76,12 @@ export default function LessonPlayer({
       setSaveError(false);
       if (r.watchedSeconds !== undefined) setWatched(r.watchedSeconds);
       if (r.completed) setCompleted(true);
+    } else if (r.gate) {
+      // 기기 · 같은 IP 확인에 막힘 — 다시 보내도 같으니 멈추고 안내
+      blocked.current = true;
+      video.current?.pause();
+      setSaveError(false);
+      setGateMessage(r.gate);
     } else {
       setSaveError(true);
       pending.current += delta; // 다음에 다시
@@ -166,6 +174,11 @@ export default function LessonPlayer({
             들어가요.
             {!canRecord && " 지금은 보기만 할 수 있어 학습 시간이 남지 않아요."}
           </p>
+          {gateMessage && (
+            <p className="ds-text-danger ds-mt-8" role="alert">
+              학습 시간이 저장되지 않아요. {gateMessage} 기기를 정리했거나 승인을 받았으면 이 창을 닫고 다시 열어 주세요.
+            </p>
+          )}
           {saveError && (
             <p className="ds-text-danger ds-mt-8" role="alert">
               학습 시간을 저장하지 못했어요. 인터넷 연결을 확인해 주세요 — 다시 연결되면 이어서 저장돼요.
