@@ -1,7 +1,7 @@
 /**
  * 학점은행제 FAQ (원본 credit-bank/faq.html 그대로). 답변의 줄바꿈(<br>)은 배열 한 칸씩.
  * 학습지원·실습지원 FAQ 와 같은 FaqList 로 그린다.
- * TODO: FAQ API 연동 시 서버에서 받아온다.
+ * DB 를 못 쓸 때 보이는 예전 화면 FAQ — 실제 글은 board_posts(faq, 분류 학점은행제)로 12/8 옮겼다.
  */
 import type { FaqItem } from "@/components/learning-support/faqData";
 

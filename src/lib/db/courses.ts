@@ -169,3 +169,70 @@ export async function readSamplePreview(classId: number): Promise<SamplePreviewR
     WHERE cl.class_id = @c AND s.is_active = 1 AND cl.is_active = 1 AND co.is_active = 1`);
   return r.recordset[0] ?? null;
 }
+
+export interface AnnualSemesterRow {
+  semesterId: number;
+  name: string;
+  year: number | null;
+  term: number | null;
+  /** YYYY-MM-DD (한국 날짜) */
+  applyStart: string;
+  applyEnd: string;
+  studyStart: string;
+  studyEnd: string;
+  creditApplyDate: string | null;
+  degreeApplyDate: string | null;
+  /** 오늘(한국)이 수강신청 기간 안이고 사용 중인 차수(과목도 사용 중)가 있으면 1 — 수강신청 화면에서 받는 학기 */
+  isOpen: boolean;
+  /** 오늘(한국)이 수강신청 시작 전이면 1 */
+  isUpcoming: boolean;
+}
+
+export interface AnnualExamRow {
+  semesterId: number;
+  kind: "중간고사" | "기말고사";
+  /** 그 학기 차수들의 시험 시작 · 마감 가운데 가장 이른 · 늦은 날 (한국 날짜 YYYY-MM-DD) */
+  firstDay: string | null;
+  lastDay: string | null;
+}
+
+/**
+ * 연간 학사일정 — 사용 중인 학기 가운데 학습이 올해(한국) 1월 1일 이후에 끝나는 학기, 학습 시작 순(최대 40개).
+ * 시험 기간은 학기 칸에 없어서 그 학기 사용 중 차수의 중간 · 기말고사 기간(assessments, UTC)을 한국 날짜로 모은다.
+ */
+export async function readAnnualSchedule(): Promise<{ semesters: AnnualSemesterRow[]; exams: AnnualExamRow[] }> {
+  const pool = await getPool();
+  const r = await pool.request().query<AnnualSemesterRow>(`
+    SELECT TOP 40 s.semester_id AS semesterId, s.name, CAST(s.year AS INT) AS year, CAST(s.term AS INT) AS term,
+      CONVERT(CHAR(10), s.apply_start, 23) AS applyStart, CONVERT(CHAR(10), s.apply_end, 23) AS applyEnd,
+      CONVERT(CHAR(10), s.study_start, 23) AS studyStart, CONVERT(CHAR(10), s.study_end, 23) AS studyEnd,
+      CONVERT(CHAR(10), s.credit_apply_date, 23) AS creditApplyDate, CONVERT(CHAR(10), s.degree_apply_date, 23) AS degreeApplyDate,
+      CAST(CASE WHEN ${KST_TODAY} BETWEEN CAST(s.apply_start AS DATE) AND CAST(s.apply_end AS DATE)
+        AND EXISTS (SELECT 1 FROM dbo.classes cl JOIN dbo.courses co ON co.course_id = cl.course_id
+                    WHERE cl.semester_id = s.semester_id AND cl.is_active = 1 AND co.is_active = 1)
+        THEN 1 ELSE 0 END AS BIT) AS isOpen,
+      CAST(CASE WHEN ${KST_TODAY} < CAST(s.apply_start AS DATE) THEN 1 ELSE 0 END AS BIT) AS isUpcoming
+    FROM dbo.semesters s
+    WHERE s.is_active = 1
+      AND CAST(s.study_end AS DATE) >= DATEFROMPARTS(YEAR(${KST_TODAY}), 1, 1)
+    ORDER BY s.study_start, s.apply_start, s.semester_id`);
+  const semesters = r.recordset;
+  if (semesters.length === 0) return { semesters, exams: [] };
+  const req = pool.request();
+  const ids = semesters.map((s, i) => {
+    req.input(`s${i}`, sql.Int, s.semesterId);
+    return `@s${i}`;
+  });
+  const e = await req.query<AnnualExamRow>(`
+    SELECT cl.semester_id AS semesterId, a.kind,
+      CONVERT(CHAR(10), MIN(DATEADD(HOUR, 9, COALESCE(a.open_at, a.close_at))), 23) AS firstDay,
+      CONVERT(CHAR(10), MAX(DATEADD(HOUR, 9, COALESCE(a.close_at, a.open_at))), 23) AS lastDay
+    FROM dbo.assessments a
+    JOIN dbo.classes cl ON cl.class_id = a.class_id
+    JOIN dbo.courses co ON co.course_id = cl.course_id
+    WHERE a.kind IN (N'중간고사', N'기말고사') AND cl.is_active = 1 AND co.is_active = 1
+      AND (a.open_at IS NOT NULL OR a.close_at IS NOT NULL)
+      AND cl.semester_id IN (${ids.join(", ")})
+    GROUP BY cl.semester_id, a.kind`);
+  return { semesters, exams: e.recordset };
+}

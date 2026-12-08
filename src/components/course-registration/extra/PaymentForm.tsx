@@ -24,7 +24,16 @@ const courseLabel = (name: string) => {
  *   할인액 미리 보기는 src/lib/coupons.ts couponLineDiscounts — 결제할 때 서버가 같은 식으로 다시 센다.
  *   쿠폰 번호를 넣으면 바로 받아서(마이페이지 쿠폰 등록과 같은 액션) 목록이 새로 그려진다.
  */
-export default function PaymentForm({ data }: { data: CartData }) {
+/** residentMissing — 주민번호 때문에 결제를 막음, residentHint — 그 까닭이 「위 칸에 입력」일 때 버튼 위에 안내 (운영에 키가 없을 땐 위 상자 안내만) */
+export default function PaymentForm({
+  data,
+  residentMissing = false,
+  residentHint = false,
+}: {
+  data: CartData;
+  residentMissing?: boolean;
+  residentHint?: boolean;
+}) {
   const isDb = data.source === "db";
   // 마감 · 신청 기간이 지난 차수는 보여 주되 결제 금액 · 결제 대상에서 뺀다
   const courses = data.items;
@@ -254,19 +263,20 @@ export default function PaymentForm({ data }: { data: CartData }) {
             을 포함한 결제 약관에 동의합니다.
           </span>
         </label>
+        {residentHint && <p className="ex-pay-error">주민등록번호를 위 칸에 저장하면 결제할 수 있어요.</p>}
         {payError && (
           <p className="ex-pay-error" role="alert">
             {payError}
           </p>
         )}
-        <button type="submit" className="ds-btn ds-btn--primary ds-btn--lg ex-pay-btn" disabled={!agreed || isPaying || (isDb && payable.length === 0)}>
+        <button type="submit" className="ds-btn ds-btn--primary ds-btn--lg ex-pay-btn" disabled={!agreed || isPaying || residentMissing || (isDb && payable.length === 0)}>
           {formatPrice(finalAmount)}원 결제하기
         </button>
       </aside>
 
       {/* 휴대폰 아래 고정 결제 버튼 (장바구니와 같음) — 약관 동의 전에는 눌리지 않고, 사이드바가 열리면 숨김 */}
       <div className="ex-cart-float" hidden={isSidebarOpen}>
-        <button type="submit" className="ds-btn ds-btn--primary ds-btn--lg" disabled={!agreed || isPaying || (isDb && payable.length === 0)}>
+        <button type="submit" className="ds-btn ds-btn--primary ds-btn--lg" disabled={!agreed || isPaying || residentMissing || (isDb && payable.length === 0)}>
           {formatPrice(finalAmount)}원 결제하기
         </button>
       </div>

@@ -1,7 +1,7 @@
 /**
  * 연간 학사일정 (원본 /stdSup/yearStdSch.asp 2026-11-11 기준 값 그대로).
  * 원본에서 "성적확인"·"학점 인정 신청/학위 신청" 요약 줄은 주석 처리돼 있어 뺐다.
- * TODO: API — 학기·차수별 학사일정을 서버에서 받아온다.
+ * DB 가 없을 때(개발 · 미리보기)만 쓰는 예시 — 실제 값은 src/lib/annualSchedule.ts 가 LMS 학사일정(semesters)에서 읽는다.
  */
 
 export interface ScheduleRow {
@@ -13,6 +13,10 @@ export interface TermSchedule {
   term: string;
   /** 지금 수강신청을 받는 차수 */
   open: boolean;
+  /** 수강신청 시작 전 — 「접수 예정」 배지 */
+  upcoming?: boolean;
+  /** DB 학기 번호 — 화면 key (예시 값엔 없음) */
+  semesterId?: number;
   rows: ScheduleRow[];
 }
 

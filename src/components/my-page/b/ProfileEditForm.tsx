@@ -5,6 +5,7 @@ import Script from "next/script";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { saveProfile, type ProfileInput } from "@/app/my-page/profile/actions";
+import ResidentNoInput from "@/components/member/ResidentNoInput";
 import { educationLevels, emailDomains, phonePrefixes } from "../myPageDataB";
 
 const DAUM_POSTCODE_SRC = "https://t1.daumcdn.net/mapjsapi/bundle/postcode/prod/postcode.v2.js";
@@ -26,6 +27,10 @@ export interface ProfileFormMember {
   major: string;
   smsConsent: boolean;
   emailConsent: boolean;
+  /** 저장된 주민번호의 가린 모양 「900101-1******」 (없으면 null) */
+  residentMasked: string | null;
+  /** 비어 있어서 지금 한 번 입력할 수 있는지 */
+  residentEditable: boolean;
 }
 
 /** 필수 칸 표시 */
@@ -144,6 +149,17 @@ export default function ProfileEditForm({ member }: { member: ProfileFormMember 
   };
 
   return (
+    <>
+      {/* 주민번호는 자기 「저장」 버튼으로 따로 저장한다 — 아래 프로필 폼 밖에 두어 프로필 「저장」과 헷갈리지 않게 (Opus 리뷰) */}
+      {member.residentEditable && !member.residentMasked && (
+        <section className="pp-box mp-form rn-profile-box" aria-labelledby="profile-resident-title">
+          <h3 className="pp-box-title" id="profile-resident-title">
+            주민등록번호 입력
+          </h3>
+          <p className="pp-note mq-form-desc">수강신청 결제 전에 꼭 필요해요. 옆의 「저장」을 누르면 이 칸만 저장돼요.</p>
+          <ResidentNoInput idPrefix="profile-resident" />
+        </section>
+      )}
     <form onSubmit={submit} noValidate>
       <Script src={DAUM_POSTCODE_SRC} strategy="afterInteractive" />
       <section className="pp-box mp-form">
@@ -162,6 +178,10 @@ export default function ProfileEditForm({ member }: { member: ProfileFormMember 
         </Field>
         <Field label="생년월일">
           <p className="mp-static">{member.birth || "-"}</p>
+        </Field>
+        <Field label="주민등록번호">
+          <p className="mp-static">{member.residentMasked ?? (member.residentEditable ? "아직 입력하지 않았어요 (위 칸에서 입력)" : "-")}</p>
+          {member.residentMasked && <p className="pp-note ds-mt-8">잘못 들어갔다면 학습지원센터로 문의해 주세요.</p>}
         </Field>
       </section>
 
@@ -300,5 +320,6 @@ export default function ProfileEditForm({ member }: { member: ProfileFormMember 
         </p>
       )}
     </form>
+    </>
   );
 }

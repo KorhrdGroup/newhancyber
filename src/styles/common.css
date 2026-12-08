@@ -286,3 +286,29 @@ textarea {
   }
   
 
+
+/* 폼 칸으로 커서가 갈 때(빈 칸 안내 · 브라우저 필수 검사) 위 고정 메뉴에 가리지 않게 (Opus 리뷰로 높이 다시 잼).
+   PC · 태블릿: 고정 메뉴 62px + 마이페이지 · 수강신청 등의 하위 메뉴 줄 60px = 121px → 136px.
+   휴대폰(480px 이하): 머리줄 70px + 메인 · 약관 등의 「회원가입 · 수강신청 · 나의 강의실」 줄 = 111px → 128px.
+   메뉴 줄이 없는 화면은 칸이 조금 더 아래에 멈출 뿐이다.
+   아래는 휴대폰 결제 · 장바구니 아래 고정 버튼 줄(.ex-cart-float · .rg-float, 73px)에 가리지 않게. */
+input,
+select,
+textarea,
+button,
+[contenteditable],
+[tabindex] {
+  scroll-margin-top: 136px;
+  scroll-margin-bottom: 96px;
+}
+
+@media (max-width: 480px) {
+  input,
+  select,
+  textarea,
+  button,
+  [contenteditable],
+  [tabindex] {
+    scroll-margin-top: 128px;
+  }
+}

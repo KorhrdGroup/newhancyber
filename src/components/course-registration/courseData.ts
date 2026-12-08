@@ -213,6 +213,9 @@ export const findCourseByName = (name: string) =>
 export const sampleLectureHref = (name: string, classId?: number | null) =>
   `/popup/sample-lecture/${encodeURIComponent(name)}${classId ? `?c=${classId}` : ""}`;
 
+/** 강의계획서 팝업 주소 — 강의실과 같은 창(차수 번호, 로그인 없이 봄). 차수 번호가 없는 샘플 과목은 null (버튼을 끈다) */
+export const syllabusHref = (classId?: number | null) => (classId ? `/popup/syllabus/${classId}` : null);
+
 export interface CartCourse {
   name: string;
   originalPrice: number;

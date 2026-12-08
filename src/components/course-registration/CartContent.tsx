@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { removeFromCart } from "@/app/course-registration/cart/actions";
 import { useMobileMenu } from "@/components/layout/MobileMenuContext";
 import { openPopup } from "@/components/my-classroom/PopupButton";
-import { formatPrice, sampleLectureHref, type CartData, type CartItem } from "./courseData";
+import { formatPrice, sampleLectureHref, syllabusHref, type CartData, type CartItem } from "./courseData";
 import MajorBadges from "./MajorBadges";
 
 /**
@@ -129,7 +129,7 @@ export default function CartContent({ data }: { data: CartData }) {
                         data.source === "sample" && <MajorBadges name={item.name} />
                       )}
                     </span>
-                    {/* TODO: 강의계획서 팝업 — 샘플강의는 차수 번호로 DB 맛보기 영상(courses.preview_url)을 연다 */}
+                    {/* 샘플강의 = 차수 번호로 맛보기 영상(courses.preview_url), 강의계획서 = 강의실과 같은 강의계획서 창 */}
                     <span className="ex-cart-links">
                       <button
                         type="button"
@@ -138,7 +138,15 @@ export default function CartContent({ data }: { data: CartData }) {
                       >
                         샘플강의
                       </button>
-                      <button type="button" className="ds-btn ds-btn--ghost ds-btn--sm">
+                      <button
+                        type="button"
+                        className="ds-btn ds-btn--ghost ds-btn--sm"
+                        disabled={!syllabusHref(item.classId)}
+                        onClick={() => {
+                          const href = syllabusHref(item.classId);
+                          if (href) openPopup(href);
+                        }}
+                      >
                         강의계획서
                       </button>
                     </span>
