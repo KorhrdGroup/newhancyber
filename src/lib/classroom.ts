@@ -29,6 +29,7 @@ import { readLessonSummaries } from "./db/lessons";
 import { readCourseSurvey, surveyGatesGrade, type CourseSurvey } from "./db/surveys";
 import { isDbConfigured } from "./db/client";
 import { getCurrentMember } from "./memberAuth";
+import { weekEnded } from "./weeks";
 
 /**
  * 나의 강의실 화면 데이터 — 로그인한 회원의 수강(Azure DB)을 화면 모양(classroomData.ts 의 타입)으로. DB 설정이 없으면 샘플.
@@ -338,8 +339,8 @@ export interface MyAttendanceWeek {
   completed: number;
   studied: number;
   minutes: number;
-  /** 출석 = 그 주 차시를 모두 완료 · 미완료 = 열렸는데 덜 들음 · 미진행 = 아직 안 열림 */
-  mark: "출석" | "미완료" | "미진행";
+  /** 출석 = 그 주 차시를 모두 완료 · 결석 = 학습 기간이 끝났는데 덜 들음 · 미완료 = 기간 안인데 덜 들음 · 미진행 = 아직 안 열림 */
+  mark: "출석" | "결석" | "미완료" | "미진행";
   opensOn: string | null;
 }
 
@@ -361,7 +362,13 @@ export async function getMyAttendance(courseId: string): Promise<{ course: Cours
         completed,
         studied: ls.reduce((s, l) => s + l.studied, 0),
         minutes: ls.reduce((s, l) => s + l.minutes, 0),
-        mark: !open ? "미진행" : completed === ls.length ? "출석" : "미완료",
+        mark: !open
+          ? "미진행"
+          : completed === ls.length
+            ? "출석"
+            : ls[0]?.openDate && weekEnded(week, ls[0].openDate)
+              ? "결석"
+              : "미완료",
         opensOn: ls[0]?.openDate ?? null,
       };
     });

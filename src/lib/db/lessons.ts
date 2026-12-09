@@ -17,8 +17,18 @@ import { RECALC_PROGRESS_SQL } from "./progressSql";
  */
 
 const KST_TODAY = "CAST(DATEADD(HOUR, 9, SYSUTCDATETIME()) AS DATE)";
+/**
+ * 그 주차가 열리는 날 (옛 사이트 주차표 CalculateWeeks — 관리자 src/lib/courseAdmin.ts weekRanges 와 같은 공식, 15주):
+ *   1~7주차 = 시작 + 7×(주−1), 8주차(중간고사 주) = +50, 9~14주차 = 시작 + 7×주 − 9(중간고사 다음 날부터), 15주차(기말 주) = +99
+ */
+export const WEEK_START = (week: string, start: string) =>
+  `DATEADD(DAY, CASE WHEN ${week} < 8 THEN 7 * (${week} - 1) WHEN ${week} = 8 OR ${week} >= 15 THEN 7 * ${week} - 6 ELSE 7 * ${week} - 9 END, CAST(${start} AS DATE))`;
+/** 그 주차 학습 기간이 끝나는 때 (이 시각 전까지) — 보통 주는 열린 날부터 14일, 시험 주(8 · 15주차)는 그 주 끝날 18:00 */
+export const WEEK_END = (week: string, start: string) =>
+  `CASE WHEN ${week} = 8 OR ${week} >= 15 THEN DATEADD(HOUR, 18, CAST(DATEADD(DAY, 7 * ${week} - 3, CAST(${start} AS DATE)) AS DATETIME2(0)))
+        ELSE CAST(DATEADD(DAY, 14, ${WEEK_START(week, start)}) AS DATETIME2(0)) END`;
 /** 차시 l 이 열렸는가 (s = semesters) */
-const LESSON_OPEN = `DATEADD(DAY, (l.week_no - 1) * 7, CAST(s.study_start AS DATE)) <= ${KST_TODAY}`;
+const LESSON_OPEN = `${WEEK_START("l.week_no", "s.study_start")} <= ${KST_TODAY}`;
 export const COMPLETE_RATIO = 0.8;
 
 export interface PlayerPage {
@@ -67,7 +77,7 @@ export async function readLessonSummaries(enrollmentId: number): Promise<PlayerL
   const pool = await getPool();
   const r = await pool.request().input("e", sql.Int, enrollmentId).query<PlayerLesson>(`
     SELECT l.lesson_id AS lessonId, CAST(l.week_no AS INT) AS weekNo, CAST(l.lesson_no AS INT) AS lessonNo, l.title,
-      REPLACE(CONVERT(CHAR(10), DATEADD(DAY, (l.week_no - 1) * 7, CAST(s.study_start AS DATE)), 23), '-', '.') AS opensOn,
+      REPLACE(CONVERT(CHAR(10), ${WEEK_START("l.week_no", "s.study_start")}, 23), '-', '.') AS opensOn,
       CAST(CASE WHEN ${LESSON_OPEN} THEN 1 ELSE 0 END AS BIT) AS isOpen,
       ISNULL(pp.totalSeconds, 0) AS totalSeconds, ISNULL(pp.watchedSeconds, 0) AS watchedSeconds,
       ISNULL(pp.pageCount, 0) AS pageCount, ISNULL(pp.completedPages, 0) AS completedPages

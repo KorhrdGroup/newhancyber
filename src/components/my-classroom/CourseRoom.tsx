@@ -179,7 +179,7 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
         <section className="cr-section">
           {attendSummary ? (
             <>
-              {/* DB — 주차별 출석 기록이 없어 합계만 (enrollments.attend_count · absent_count, 교강사 · LMS 가 채운다) */}
+              {/* DB — 합계만 (옛 사이트 계산 — src/lib/db/attendSql.ts, 교강사 · 관리자 화면과 같은 값) */}
               <h3 className="cr-section-title">출석</h3>
               <div className="ds-stats">
                 <div className="ds-stat">
