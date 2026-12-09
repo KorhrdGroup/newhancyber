@@ -1,6 +1,6 @@
 "use server";
 
-import { submitExam, startExam, submitWriting } from "@/lib/db/assessments";
+import { saveExamDraft, submitExam, startExam, submitWriting } from "@/lib/db/assessments";
 import { isDbConfigured } from "@/lib/db/client";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate, PC_GATE_MESSAGE } from "@/lib/pcGate";
@@ -50,6 +50,37 @@ export async function startExamAction(classId: number, assessmentId: number): Pr
   }
 }
 
+const cleanAnswers = (answers: unknown): Record<string, string> => {
+  const clean: Record<string, string> = {};
+  if (answers && typeof answers === "object") {
+    for (const [q, v] of Object.entries(answers).slice(0, 500)) if (/^\d{1,9}$/.test(q) && typeof v === "string") clean[q] = v.slice(0, 4000);
+  }
+  return clean;
+};
+
+/**
+ * 응시 중 답 저장 — 고를 때마다(조금 모아서) 부른다. 다시 들어오면 이 답으로 이어서 풀고, 시간이 지나면 이 답으로 채점된다.
+ * 실패해도 시험은 계속 볼 수 있게 짧은 결과만 돌려준다.
+ */
+export async function saveExamDraftAction(
+  classId: number,
+  assessmentId: number,
+  answers: Record<string, string>,
+): Promise<{ ok: boolean; late?: boolean; closed?: boolean; submitted?: boolean; needLogin?: boolean }> {
+  if (!isDbConfigured()) return { ok: false };
+  const k = ids(classId, assessmentId);
+  if (!k) return { ok: false };
+  try {
+    const member = await getCurrentMember();
+    if (!member) return { ok: false, needLogin: true };
+    const r = await saveExamDraft(member.memberId, k.c, k.a, cleanAnswers(answers));
+    return { ok: r === "ok", late: r === "late", closed: r === "notAllowed", submitted: r === "notStarted" };
+  } catch (err) {
+    console.error("답 저장 실패", errorSummary(err));
+    return { ok: false };
+  }
+}
+
 /**
  * 답안 제출 — answers: { question_id: 답 } (객관식은 보기 번호 1부터).
  * PC 확인(checkPcGate)은 시작 · 시험지 화면에서만 — 응시 도중 같은 IP 판정이 바뀌어도 답안을 잃지 않게 제출은 막지 않는다.
@@ -58,10 +89,7 @@ export async function submitExamAction(classId: number, assessmentId: number, an
   if (!isDbConfigured()) return { ok: false, message: "지금은 답안을 낼 수 없어요." };
   const k = ids(classId, assessmentId);
   if (!k) return { ok: false, message: "시험을 찾을 수 없어요." };
-  const clean: Record<string, string> = {};
-  if (answers && typeof answers === "object") {
-    for (const [q, v] of Object.entries(answers).slice(0, 500)) if (/^\d{1,9}$/.test(q) && typeof v === "string") clean[q] = v.slice(0, 4000);
-  }
+  const clean = cleanAnswers(answers);
   try {
     const member = await getCurrentMember();
     if (!member) return { ok: false, needLogin: true, message: "로그인한 뒤 답안을 낼 수 있어요." };
@@ -69,11 +97,12 @@ export async function submitExamAction(classId: number, assessmentId: number, an
     if (!r.ok) {
       return { ok: false, message: r.reason === "notStarted" ? "시험을 시작하지 않았거나 이미 제출했어요. 창을 닫고 다시 열어 주세요." : NOT_ALLOWED };
     }
+    const late = r.late ? "시험 시간(또는 참여 기간)이 지나 그때까지 저장된 답으로 제출했어요. " : "";
     return {
       ok: true,
       message: r.graded
-        ? `답안을 제출했어요. 점수는 ${r.score ?? 0}점 / ${r.maxScore}점이에요.`
-        : "답안을 제출했어요. 서술형 문항이 있어 교강사가 채점한 뒤 점수가 나와요.",
+        ? `${late || "답안을 제출했어요. "}점수는 ${r.score ?? 0}점 / ${r.maxScore}점이에요.`
+        : `${late || "답안을 제출했어요. "}서술형 문항이 있어 교강사가 채점한 뒤 점수가 나와요.`,
     };
   } catch (err) {
     console.error("답안 제출 실패", errorSummary(err));

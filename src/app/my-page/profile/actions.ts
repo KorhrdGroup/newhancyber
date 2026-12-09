@@ -4,10 +4,11 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { isDbConfigured } from "@/lib/db/client";
 import { getMemberStatus, updateMemberProfile } from "@/lib/db/members";
+import { readWithdrawState, WITHDRAW_REASONS, withdrawMember } from "@/lib/db/withdrawal";
 import { clearFailures, lockedMinutes, recordFailure } from "@/lib/loginThrottle";
-import { createMemberSession, getCurrentMember } from "@/lib/memberAuth";
+import { createMemberSession, deleteMemberSession, getCurrentMember } from "@/lib/memberAuth";
 import { hashPassword, passwordVersion, verifyPassword } from "@/lib/password";
-import { grantProfileAccess, hasProfileAccess } from "@/lib/profileAccess";
+import { clearProfileAccess, grantProfileAccess, hasProfileAccess } from "@/lib/profileAccess";
 import { EDUCATION_LEVELS, PHONE_PREFIXES, passwordProblem } from "@/lib/signupOptions";
 
 /**
@@ -167,4 +168,47 @@ export async function saveProfile(raw: ProfileInput): Promise<SaveResult> {
     return { ok: false, message: SERVER_PROBLEM };
   }
   return { ok: true, message: password ? "내 정보와 비밀번호를 바꿨어요. 다른 기기에서는 다시 로그인해야 해요." : "내 정보를 저장했어요." };
+}
+
+// ── 회원 탈퇴 (DB 033, src/lib/db/withdrawal.ts) ─────────────────────────────
+
+export interface WithdrawResult {
+  ok: boolean;
+  message: string;
+  field?: string;
+  /** 통과증이 없거나 끝남 — 1단계로 */
+  expired?: boolean;
+  /** 막는 까닭이 새로 생김 — 화면에 목록으로 */
+  blockers?: string[];
+}
+
+/**
+ * 탈퇴 — 내 정보 수정 1단계(비밀번호 확인, 10분 통과증)를 거쳐야 한다. 끝나면 로그인 쿠키 · 통과증을 지우고 탈퇴 완료 화면으로.
+ * 사유는 보기 글자 그대로, 「기타」면 직접 쓴 글(필수, 500자).
+ */
+export async function withdrawAccount(raw: { reason: string; reasonText: string; agree: boolean }): Promise<WithdrawResult> {
+  if (!isDbConfigured()) return { ok: false, message: SERVER_PROBLEM };
+  const member = await getCurrentMember();
+  if (!member) return { ok: false, expired: true, message: "로그인이 끝났어요. 다시 로그인해 주세요." };
+  if (!(await hasProfileAccess(member))) return { ok: false, expired: true, message: "확인한 지 10분이 지났어요. 비밀번호를 다시 확인해 주세요." };
+
+  const reason = WITHDRAW_REASONS.find((r) => r === raw?.reason);
+  if (!reason) return { ok: false, message: "탈퇴 사유를 골라 주세요.", field: "withdraw-reason-0" };
+  const reasonText = reason === "기타" ? s(raw?.reasonText, 500) : "";
+  if (reason === "기타" && !reasonText) return { ok: false, message: "탈퇴 사유를 적어 주세요.", field: "withdraw-reason-text" };
+  if (raw?.agree !== true) return { ok: false, message: "안내를 확인했다고 체크해 주세요.", field: "withdraw-agree" };
+
+  try {
+    const state = await readWithdrawState(member.memberId);
+    if (!state.ready) return { ok: false, message: "지금은 탈퇴를 받을 수 없어요. 1:1 문의로 남겨 주세요." };
+    const r = await withdrawMember(member.memberId, reason, reasonText || null);
+    if (r.result === "blocked") return { ok: false, message: "지금은 탈퇴할 수 없어요.", blockers: r.blockers };
+    if (r.result === "gone") return { ok: false, expired: true, message: "계정을 찾을 수 없어요. 다시 로그인해 주세요." };
+  } catch (err) {
+    console.error("[profile] withdraw failed", errorSummary(err));
+    return { ok: false, message: SERVER_PROBLEM };
+  }
+  await clearProfileAccess();
+  await deleteMemberSession();
+  redirect("/member/withdrawn");
 }

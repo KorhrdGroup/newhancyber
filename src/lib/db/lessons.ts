@@ -1,5 +1,6 @@
 import "server-only";
 import { getPool, sql } from "./client";
+import { RECALC_PROGRESS_SQL } from "./progressSql";
 
 /**
  * 강의 학습창 (읽기 · 학습 기록) — 흐름: CDMS → LMS → 홈페이지.
@@ -192,24 +193,8 @@ export async function recordLessonProgress(
           VALUES (@eid, @p, CASE WHEN @delta > @play THEN @play ELSE @delta END, CASE WHEN @pos > @play THEN @play ELSE @pos END,
                   CASE WHEN (CASE WHEN @delta > @play THEN @play ELSE @delta END) >= @need THEN SYSDATETIME() END);
 
-      -- 진도율 · 출석 횟수 다시 세기 (영상 쪽이 있는 차시 기준)
-      DECLARE @total INT, @done INT;
-      SELECT @total = COUNT(*), @done = SUM(CASE WHEN x.pages = x.completedPages THEN 1 ELSE 0 END)
-        FROM (
-          SELECT l.lesson_id, COUNT(*) AS pages,
-            SUM(CASE WHEN lp.completed_at IS NOT NULL THEN 1 ELSE 0 END) AS completedPages
-          FROM dbo.enrollments e
-          JOIN dbo.classes cl ON cl.class_id = e.class_id
-          JOIN dbo.courses co ON co.course_id = cl.course_id
-          JOIN dbo.content_lessons l ON l.content_id = co.content_id
-          JOIN dbo.content_pages pg ON pg.lesson_id = l.lesson_id
-          LEFT JOIN dbo.lesson_progress lp ON lp.page_id = pg.page_id AND lp.enrollment_id = e.enrollment_id
-          WHERE e.enrollment_id = @eid
-          GROUP BY l.lesson_id) x;
-      UPDATE dbo.enrollments
-        SET progress = CASE WHEN ISNULL(@total, 0) = 0 THEN 0 ELSE CAST(ISNULL(@done, 0) * 100.0 / @total AS DECIMAL(5,2)) END,
-            attend_count = ISNULL(@done, 0)
-        WHERE enrollment_id = @eid;
+      -- 진도율 · 출석 횟수 다시 세기 (옛 사이트 방식 — progressSql.ts)
+${RECALC_PROGRESS_SQL}
       COMMIT TRANSACTION;
       SELECT N'ok' AS result, lp.watched_seconds AS watched, CAST(CASE WHEN lp.completed_at IS NOT NULL THEN 1 ELSE 0 END AS BIT) AS completed,
         (SELECT CAST(progress AS FLOAT) FROM dbo.enrollments WHERE enrollment_id = @eid) AS progress
