@@ -20,6 +20,16 @@ import {
 
 export const metadata: Metadata = { title: "시험·과제" };
 
+/** 이 % 이상이면 「모사」 — 교강사 · 관리자 사이트 src/lib/mosa.ts MOSA_RATE 와 같게 (옛 솔비스 SOLCHECKER 80%) */
+const MOSA_RATE = 80;
+
+/** 과제 모사 답안 유의사항 — 옛 사이트 user/mypage/warning_info.asp 와 같은 뜻 */
+const MOSA_NOTICE = [
+  "모사 답안: 다른 사람의 답안을 그대로 옮기거나 일부 문구만 바꿔 낸 답안이에요.",
+  "기본 정보나 개요를 묻는 문제, 답이 같을 수밖에 없는 계산형 · 실습형 문제, 학습 내용에서 그대로 가져온 부분은 모사로 보지 않아요.",
+  "같은 과제를 낸 학습자끼리 글을 견줘 모사율을 재고, 모사로 확인된 답안은 0점 처리돼요.",
+];
+
 const guide: Partial<Record<AssessmentType, string>> = {
   assignment: "주어진 사례를 읽고 문제와 해결 방안을 A4 2~3장으로 정리해 올려 주세요. 다른 사람의 글을 옮겨 쓰면 0점 처리됩니다.",
   quiz: "배운 내용을 확인하는 퀴즈입니다. 기간 안에 한 번 풀 수 있습니다.",
@@ -176,6 +186,15 @@ async function DbAssessment({ la, courseId }: { la: LearnerAssessment; courseId:
                 <td>{la.submittedAt}</td>
               </tr>
             )}
+            {type === "assignment" && la.similarityChecked && la.similarity !== null && (
+              <tr>
+                <th>모사율</th>
+                <td>
+                  <strong className={la.similarity >= MOSA_RATE ? "ds-text-danger" : undefined}>{la.similarity}%</strong>
+                  {la.similarity >= MOSA_RATE && <span className="pp-note"> · 모사 답안으로 확인될 수 있어요</span>}
+                </td>
+              </tr>
+            )}
           </tbody>
         </table>
         <p className="pp-text ds-mt-16">{la.description?.trim() || guide[type]}</p>
@@ -195,6 +214,17 @@ async function DbAssessment({ la, courseId }: { la: LearnerAssessment; courseId:
               <p className="pp-post-body">{post.body}</p>
             </div>
           ))}
+        </div>
+      )}
+
+      {type === "assignment" && (
+        <div className="pp-box">
+          <h3 className="pp-box-title">모사 답안 유의사항</h3>
+          <ul className="pp-list">
+            {MOSA_NOTICE.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
         </div>
       )}
 

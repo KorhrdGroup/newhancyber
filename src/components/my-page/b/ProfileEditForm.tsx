@@ -80,7 +80,6 @@ export default function ProfileEditForm({ member }: { member: ProfileFormMember 
   const [smsConsent, setSmsConsent] = useState(member.smsConsent);
   const [emailConsent, setEmailConsent] = useState(member.emailConsent);
   const [notice, setNotice] = useState<{ ok: boolean; text: string } | null>(null);
-  const [withdrawInfo, setWithdrawInfo] = useState(false);
   const [pending, start] = useTransition();
   const detailRef = useRef<HTMLInputElement>(null);
 
@@ -310,15 +309,10 @@ export default function ProfileEditForm({ member }: { member: ProfileFormMember 
         </button>
       </div>
       <p className="mq-withdraw">
-        <button type="button" className="ds-btn ds-btn--ghost ds-btn--sm" onClick={() => setWithdrawInfo((v) => !v)} aria-expanded={withdrawInfo}>
+        <Link href="/my-page/profile/withdraw" className="ds-btn ds-btn--ghost ds-btn--sm">
           회원 탈퇴
-        </button>
+        </Link>
       </p>
-      {withdrawInfo && (
-        <p className="pp-note ds-text-center" role="status">
-          회원 탈퇴는 수강 · 결제 기록 확인이 필요해 학습지원센터에서 도와드려요. 1:1 문의로 남겨 주세요.
-        </p>
-      )}
     </form>
     </>
   );

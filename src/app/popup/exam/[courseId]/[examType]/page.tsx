@@ -6,12 +6,13 @@ import { examRules, getCourse, getExamQuestions } from "@/components/my-classroo
 import { blockedReason, getMyAssessment } from "@/lib/classroom";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate } from "@/lib/pcGate";
-import { readQuestions } from "@/lib/db/assessments";
+import { readExamClock, readQuestions } from "@/lib/db/assessments";
 
 export const metadata: Metadata = { title: "시험 응시" };
 
 /**
  * 시험지. DB: ?a=평가 번호 — 「응시 중」인 본 응시가 있을 때만 (아니면 유의사항으로 돌려보낸다). 정답은 내보내지 않는다.
+ * 제한 시간(DB 034)이 있으면 서버의 시작 시각으로 센 남은 초부터 세고, 0 이 되면 자동 제출. 저장해 둔 답으로 이어서 푼다.
  * 샘플: 샘플 문항 · 60분 타이머.
  */
 export default async function ExamPopup({
@@ -30,13 +31,18 @@ export default async function ExamPopup({
     if (la.submissionStatus !== "응시 중" || blockedReason(la)) redirect(notice);
     const member = await getCurrentMember();
     if (member && (await checkPcGate(member.memberId)) !== "ok") redirect(notice); // 유의사항이 막힌 까닭을 보여 준다
-    const questions = await readQuestions(la.assessmentId);
+    const [questions, clock] = await Promise.all([
+      readQuestions(la.assessmentId),
+      member ? readExamClock(member.memberId, la.classId, la.assessmentId) : null,
+    ]);
     return (
       <PopupShell title={la.title} sub={la.courseName} footer={null}>
         <ExamSheet
           questions={questions.map((q) => ({ no: q.no, text: q.content, options: q.choices, id: q.questionId, type: q.type, score: q.score }))}
           submitLabel="답안 제출"
           db={{ classId: la.classId, assessmentId: la.assessmentId }}
+          secondsLeft={clock?.secondsLeft ?? undefined}
+          saved={clock?.saved}
         />
       </PopupShell>
     );

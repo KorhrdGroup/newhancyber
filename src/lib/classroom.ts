@@ -15,7 +15,7 @@ import {
   type Lesson,
   type Syllabus,
 } from "@/components/my-classroom/classroomData";
-import { readLearnerAssessment, type LearnerAssessment } from "./db/assessments";
+import { finalizeExpiredExams, readLearnerAssessment, type LearnerAssessment } from "./db/assessments";
 import {
   readAssessments,
   readConfirmedGrade,
@@ -157,6 +157,7 @@ export async function getMyCourseRoom(courseId: string, mode: "study" | "review"
   const member = await requireMember(mode === "review" ? `/my-classroom/finished/${classId}` : `/my-classroom/${classId}`);
   const e = (await readEnrollments(member.memberId, classId))[0];
   if (!e) notFound();
+  await settleExams(member.memberId, classId);
   const [summaries, assessmentRows] = await Promise.all([
     e.contentId ? readLessonSummaries(e.enrollmentId) : Promise.resolve([]),
     readAssessments(classId, e.enrollmentId),
@@ -193,6 +194,18 @@ export async function getMyCourseRoom(courseId: string, mode: "study" | "review"
   };
 }
 
+/**
+ * 시간 · 마감이 지났는데 창을 닫아 「응시 중」으로 남은 시험을 저장된 답으로 마무리 (finalizeExpiredExams).
+ * 강의실 · 시험 창 · 성적 보기를 열 때 먼저 부른다 — 실패해도 화면은 그대로 연다.
+ */
+async function settleExams(memberId: number, classId: number): Promise<void> {
+  try {
+    await finalizeExpiredExams(memberId, classId);
+  } catch (err) {
+    console.error("시간 지난 시험 마무리 실패", err instanceof Error ? err.message : String(err));
+  }
+}
+
 // ── 시험 · 과제 팝업 ─────────────────────────────────────
 
 /** 평가 종류 → 화면 종류 · 이름 (팝업 주소 /popup/exam/{과목}/{midterm|final|quiz} · /popup/assessments/{과목}/{type}) */
@@ -208,6 +221,7 @@ export async function getMyAssessment(courseId: string, a: string | string[] | u
   const assessmentId = Number(Array.isArray(a) ? a[0] : a);
   if (!Number.isSafeInteger(classId) || classId <= 0 || !Number.isSafeInteger(assessmentId) || assessmentId <= 0) notFound();
   const member = await requireMember(next);
+  await settleExams(member.memberId, classId);
   const la = await readLearnerAssessment(member.memberId, classId, assessmentId);
   if (!la) notFound();
   return la;
@@ -301,6 +315,7 @@ export async function getMyGrade(courseId: string): Promise<MyGrade | null> {
   const member = await requireMember(`/popup/grade/${classId}`);
   const [e] = await readEnrollments(member.memberId, classId);
   if (!e) notFound();
+  await settleExams(member.memberId, classId);
   const [survey, rows, conf] = await Promise.all([
     readCourseSurvey(member.memberId, classId),
     readAssessments(classId, e.enrollmentId),

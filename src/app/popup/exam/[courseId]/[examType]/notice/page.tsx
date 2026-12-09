@@ -6,10 +6,17 @@ import { blockedReason, getMyAssessment } from "@/lib/classroom";
 import PcGateNotice from "@/components/my-classroom/PcGateNotice";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate } from "@/lib/pcGate";
+import { readExamClock } from "@/lib/db/assessments";
 
 export const metadata: Metadata = { title: "시험 유의사항" };
 
-/** DB 시험 유의사항 — 시험 시간 칸이 없어 기간으로만 막는다 */
+/** 제한 시간(DB 034)이 있는 시험의 안내 — 옛 사이트 유의사항과 같은 뜻 */
+const timeNotices = (min: number) => [
+  `제한 시간은 ${min}분이에요. 시작한 때부터 시간이 흐르고, 창을 닫거나 새로고침해도 멈추지 않아요.`,
+  "고른 답은 그때그때 저장돼요. 창이 닫혀도 다시 열면 저장된 답으로 이어서 풀 수 있어요.",
+  "시간이 다 되면 그때까지 저장된 답으로 자동 제출돼요.",
+];
+
 const DB_NOTICES = [
   "시험은 한 번만 응시할 수 있어요. 시작한 뒤에는 답안을 내기 전까지 같은 시험지로 이어서 볼 수 있어요.",
   "참여 기간이 끝나면 답안을 낼 수 없어요. 기간 안에 꼭 제출해 주세요.",
@@ -43,6 +50,8 @@ export default async function ExamNoticePopup({
       );
     }
     const blocked = blockedReason(la);
+    const clock = member ? await readExamClock(member.memberId, la.classId, la.assessmentId) : null;
+    const limit = clock?.limitMin ?? null;
     const done = la.submissionStatus === "제출 완료" || la.submissionStatus === "채점 완료";
     return (
       <PopupShell title={`${la.title} 유의사항`} sub={la.courseName} footer={null}>
@@ -55,6 +64,15 @@ export default async function ExamNoticePopup({
                   {la.openAt ?? "-"} ~ {la.closeAt ?? "-"}
                 </td>
               </tr>
+              {limit !== null && (
+                <tr>
+                  <th>시험 시간</th>
+                  <td>
+                    {limit}분
+                    {clock?.secondsLeft !== null && clock?.secondsLeft !== undefined && ` (남은 시간 ${Math.floor(clock.secondsLeft / 60)}분 ${clock.secondsLeft % 60}초)`}
+                  </td>
+                </tr>
+              )}
               <tr>
                 <th>문항 수</th>
                 <td>{la.questionCount}문항</td>
@@ -82,7 +100,7 @@ export default async function ExamNoticePopup({
             <div className="pp-box">
               <h2 className="pp-box-title">꼭 읽어 주세요</h2>
               <ol className="pp-list pp-list--num">
-                {DB_NOTICES.map((n) => (
+                {[...(limit !== null ? timeNotices(limit) : []), ...DB_NOTICES].map((n) => (
                   <li key={n}>{n}</li>
                 ))}
               </ol>

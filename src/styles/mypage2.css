@@ -47,3 +47,14 @@
 @media (max-width: 768px) {
   .mq-guide { padding: var(--space-12) var(--space-16); }
 }
+
+/* 회원 탈퇴 (my-page/profile/withdraw) */
+.mq-withdraw-notes { margin: 0; padding-left: var(--space-20); font-size: 14px; line-height: 1.7; color: var(--color-text-default); list-style: disc; word-break: keep-all; }
+.mq-withdraw-reasons { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-20); margin: 0 0 var(--space-16); padding: 0; border: 0; }
+.mq-withdraw-reasons legend { width: 100%; margin-bottom: var(--space-8); }
+.mq-withdraw-radio,
+.mq-withdraw-agree { display: inline-flex; align-items: flex-start; gap: var(--space-8); font-size: 14px; color: var(--color-text-default); cursor: pointer; word-break: keep-all; }
+.mq-withdraw-radio input,
+.mq-withdraw-agree input { flex: none; margin-top: 3px; }
+.mq-withdraw-agree { display: flex; margin: var(--space-16) 0; }
+.mq-withdraw-blockers { margin: var(--space-8) 0 0; padding-left: var(--space-20); font-size: 14px; line-height: 1.7; list-style: disc; text-align: left; word-break: keep-all; }
