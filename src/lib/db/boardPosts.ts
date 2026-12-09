@@ -240,20 +240,42 @@ export interface InquiryRow {
   createdAt: Date;
   answerContent: string | null;
   answeredAt: Date | null;
+  /** 관리자가 쓴 공지 (모든 회원에게 보이는 고정 글 — 답변 없음) */
+  isNotice: boolean;
 }
 
 /** 한 회원의 문의를 한 번에 이만큼까지 (최근 글부터) */
 export const INQUIRY_LIST_MAX = 100;
+/** 1:1 문의 맨 위 운영팀 공지는 이만큼까지 */
+export const INQUIRY_NOTICE_MAX = 20;
 
-/** 이 회원이 쓴 1:1 문의만 — author_type member · author_id = 회원 번호 */
+/**
+ * 이 회원이 쓴 1:1 문의(author_type member · author_id = 회원 번호) + 관리자가 쓴 공지(상단 고정)를 맨 위에.
+ * 옛 사이트 bbsList.asp 와 같다 — 1:1 문의는 자기 글만, 관리자 「공지」 글은 로그인한 모든 회원에게.
+ * (관리자 게시판 관리가 1:1 문의에 쓰는 글은 늘 상단 고정이다 — 고정하지 않은 관리자 글은 아무에게도 안 보인다)
+ */
 export async function listMemberInquiries(memberId: number): Promise<InquiryRow[]> {
   const pool = await getPool();
-  const r = await pool.request().input("member", sql.Int, memberId).input("max", sql.Int, INQUIRY_LIST_MAX).query<InquiryRow>(`
-    SELECT TOP (@max) p.post_id AS postId, p.title, p.content, p.created_at AS createdAt,
-      p.answer_content AS answerContent, p.answered_at AS answeredAt
-    FROM dbo.board_posts p
-    WHERE p.board_code = N'qna' AND p.author_type = N'member' AND p.author_id = @member AND p.is_deleted = 0
-    ORDER BY p.is_pinned DESC, p.post_id DESC`);
+  const r = await pool.request().input("member", sql.Int, memberId).input("max", sql.Int, INQUIRY_LIST_MAX).input("notices", sql.Int, INQUIRY_NOTICE_MAX).query<InquiryRow>(`
+    SELECT x.postId, x.title, x.content, x.createdAt, x.answerContent, x.answeredAt, x.isNotice, x.pinned
+    FROM (
+      -- 공지는 따로 세어 내 문의 자리(@max)를 차지하지 않게
+      SELECT TOP (@notices) p.post_id AS postId, p.title, p.content, p.created_at AS createdAt,
+        CAST(NULL AS NVARCHAR(MAX)) AS answerContent, CAST(NULL AS DATETIME2(0)) AS answeredAt, CAST(1 AS BIT) AS isNotice, p.is_pinned AS pinned
+      FROM dbo.board_posts p
+      WHERE p.board_code = N'qna' AND p.is_deleted = 0 AND p.author_type = N'admin' AND p.is_pinned = 1
+      ORDER BY p.post_id DESC
+    ) x
+    UNION ALL
+    SELECT y.postId, y.title, y.content, y.createdAt, y.answerContent, y.answeredAt, y.isNotice, y.pinned
+    FROM (
+      SELECT TOP (@max) p.post_id AS postId, p.title, p.content, p.created_at AS createdAt,
+        p.answer_content AS answerContent, p.answered_at AS answeredAt, CAST(0 AS BIT) AS isNotice, p.is_pinned AS pinned
+      FROM dbo.board_posts p
+      WHERE p.board_code = N'qna' AND p.is_deleted = 0 AND p.author_type = N'member' AND p.author_id = @member
+      ORDER BY p.is_pinned DESC, p.post_id DESC
+    ) y
+    ORDER BY isNotice DESC, pinned DESC, postId DESC`);
   return r.recordset;
 }
 

@@ -3,10 +3,11 @@ import type { InquiryRow } from "@/lib/db/boardPosts";
 import { kstDate } from "../DbBoard";
 import type { Inquiry } from "./InquiryList";
 
-/** DB 줄 → 1:1 문의 목록(InquiryList) 모양. 답변은 answer_content 가 있을 때만 */
+/** DB 줄 → 1:1 문의 목록(InquiryList) 모양. 답변은 answer_content 가 있을 때만, 관리자 공지는 답변 없이 「공지」 */
 export function toInquiries(rows: InquiryRow[]): Inquiry[] {
   return rows.map((r) => ({
     id: String(r.postId),
+    notice: r.isNotice,
     title: r.title,
     date: kstDate(r.createdAt),
     body: r.content ?? "",

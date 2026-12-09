@@ -36,7 +36,7 @@ export default async function LearningInquiryPage() {
           <>
             <div className="lx-board-bar lx-inquiry-bar">
               <p className="lx-board-count">
-                총 <strong>{items.length}</strong>건
+                총 <strong>{items.filter((i) => !i.notice).length}</strong>건
               </p>
             </div>
             <InquiryList items={items} />

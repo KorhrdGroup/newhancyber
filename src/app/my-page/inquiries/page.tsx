@@ -24,7 +24,7 @@ export default async function PersonalInquiriesPage() {
       <div className="lx-board-bar">
         {member && member !== "failed" && !list?.failed ? (
           <p className="lx-board-count">
-            총 <strong>{items.length}</strong>건
+            총 <strong>{items.filter((i) => !i.notice).length}</strong>건
           </p>
         ) : (
           <span />

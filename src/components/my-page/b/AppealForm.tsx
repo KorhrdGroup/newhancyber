@@ -114,7 +114,7 @@ export default function AppealForm({
     return <p className="cr-empty">이의신청할 수 있는 시험이 없어요. 중간고사 · 기말고사 · 퀴즈의 응시 기간이 끝난 뒤 신청할 수 있어요.</p>;
   }
   if (!sample && !isExam && classes.length === 0) {
-    return <p className="cr-empty">이의신청할 수 있는 과목이 없어요. 수강 중이거나 수강을 마친 과목에 신청할 수 있고, 성적이 확정된 과목은 신청할 수 없어요.</p>;
+    return <p className="cr-empty">이의신청할 수 있는 과목이 없어요. 수강 중이거나 수강을 마친 과목에 신청할 수 있고, 성적이 확정된 과목 · 실습 과목은 신청할 수 없어요.</p>;
   }
 
   return (

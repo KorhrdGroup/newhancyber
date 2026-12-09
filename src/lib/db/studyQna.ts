@@ -63,7 +63,7 @@ export async function listMyQna(memberId: number): Promise<QnaRow[]> {
     LEFT JOIN dbo.courses co ON co.course_id = cl.course_id
     LEFT JOIN dbo.teachers t ON p.answered_by_type = N'teacher' AND t.teacher_id = p.answered_by_id
     WHERE p.board_code = N'study_qna' AND p.author_type = N'member' AND p.author_id = @m AND p.is_deleted = 0
-    ORDER BY p.post_id DESC`);
+    ORDER BY p.is_pinned DESC, p.post_id DESC`);
   return r.recordset;
 }
 
