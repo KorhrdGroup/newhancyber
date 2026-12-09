@@ -1,4 +1,5 @@
 import "server-only";
+import { ATTEND_ABSENT, ATTEND_APPLY, ATTEND_DONE, ATTEND_TOTAL } from "./attendSql";
 import { getPool, sql } from "./client";
 
 /**
@@ -66,8 +67,9 @@ export async function readEnrollments(memberId: number, classId: number | null =
       co.is_practice AS isPractice, cc.name AS category, t.name AS teacherName,
       ${DOT("s.study_start")} AS studyStart, ${DOT("s.study_end")} AS studyEnd, CONVERT(CHAR(10), s.study_start, 23) AS studyStartYmd,
       ${DOT("cl.review_end")} AS reviewEnd, ${DOT("s.credit_apply_date")} AS creditApplyDate, ${DOT("s.degree_apply_date")} AS degreeApplyDate,
-      CAST(e.progress AS FLOAT) AS progress, CAST(e.attend_count AS INT) AS attendCount, CAST(e.absent_count AS INT) AS absentCount,
-      CAST(cl.total_sessions AS INT) AS totalSessions,
+      -- 출석 · 결석 · 전체 차시는 옛 사이트 계산(attendSql.ts — 교강사 · 관리자 화면과 같은 값)
+      CAST(e.progress AS FLOAT) AS progress, CAST(${ATTEND_DONE} AS INT) AS attendCount, CAST(${ATTEND_ABSENT} AS INT) AS absentCount,
+      CAST(${ATTEND_TOTAL} AS INT) AS totalSessions,
       CAST(e.total_score AS FLOAT) AS totalScore, e.grade,
       CAST(e.mid_score AS FLOAT) AS midScore, CAST(e.final_score AS FLOAT) AS finalScore, CAST(e.homework_score AS FLOAT) AS homeworkScore,
       CAST(e.quiz_score AS FLOAT) AS quizScore, CAST(e.discussion_score AS FLOAT) AS discussionScore, CAST(e.activity_score AS FLOAT) AS activityScore,
@@ -88,6 +90,7 @@ export async function readEnrollments(memberId: number, classId: number | null =
     LEFT JOIN dbo.course_categories cc ON cc.category_id = co.category_id
     LEFT JOIN dbo.teachers t ON t.teacher_id = cl.teacher_id
     LEFT JOIN dbo.class_grading g ON g.class_id = cl.class_id
+    ${ATTEND_APPLY}
     WHERE e.member_id = @m AND e.status <> N'수강 취소' AND (@c IS NULL OR cl.class_id = @c)
     ORDER BY s.study_start DESC, co.name, cl.class_no`);
   return r.recordset;
@@ -125,7 +128,7 @@ export interface AssessmentRow {
   score: number | null;
 }
 
-/** 그 차수의 평가와 이 수강의 제출 (재응시가 아닌 본 응시) */
+/** 그 차수의 평가와 이 수강의 제출 — 추가 시험(is_retest = 1)이 있으면 그 줄, 없으면 본 응시 (교강사 · 관리자 점수 계산과 같게) */
 export async function readAssessments(classId: number, enrollmentId: number): Promise<AssessmentRow[]> {
   const pool = await getPool();
   const r = await pool.request().input("c", sql.Int, classId).input("e", sql.Int, enrollmentId).query<AssessmentRow>(`
@@ -135,7 +138,8 @@ export async function readAssessments(classId: number, enrollmentId: number): Pr
            WHEN a.close_at IS NOT NULL AND SYSDATETIME() > a.close_at THEN 'closed' ELSE 'open' END AS phase,
       sb.status AS submissionStatus, CAST(CASE WHEN sb.status = N'채점 완료' THEN sb.score END AS FLOAT) AS score
     FROM dbo.assessments a
-    LEFT JOIN dbo.submissions sb ON sb.assessment_id = a.assessment_id AND sb.enrollment_id = @e AND sb.is_retest = 0
+    OUTER APPLY (SELECT TOP 1 x.status, x.score FROM dbo.submissions x
+                 WHERE x.assessment_id = a.assessment_id AND x.enrollment_id = @e ORDER BY x.is_retest DESC) sb
     WHERE a.class_id = @c
     ORDER BY CASE a.kind WHEN N'중간고사' THEN 1 WHEN N'기말고사' THEN 2 WHEN N'과제' THEN 3 WHEN N'퀴즈' THEN 4
                          WHEN N'토론' THEN 5 ELSE 6 END, a.round_no`);

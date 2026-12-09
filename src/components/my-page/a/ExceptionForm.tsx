@@ -15,6 +15,7 @@ import {
   PARTNER_ID_MAX,
 } from "@/lib/exceptionOptions";
 import { absenceKinds, absenceProofs, absenceReasons, EXCEPTION_WEEKS, exceptionLabels, type ExceptionType } from "../myPageDataA";
+import { weekEndOffset, weekStartOffset } from "@/lib/weeks";
 
 const WEEKS = Array.from({ length: EXCEPTION_WEEKS }, (_, i) => i + 1);
 
@@ -68,8 +69,9 @@ export default function ExceptionForm({
   const pickedWeeks = chosen ? weeks : [];
   const weekRange = (n: number) => {
     if (!chosen) return null;
-    const from = addDays(fromYmd(chosen.studyStart), (n - 1) * 7);
-    return { from, to: addDays(from, 6) };
+    // 옛 주차표(src/lib/weeks.ts) — 보통 주 14일, 8 · 15주차는 시험 주
+    const start = fromYmd(chosen.studyStart);
+    return { from: addDays(start, weekStartOffset(n)), to: addDays(start, weekEndOffset(n)) };
   };
   const toggleWeek = (n: number) =>
     setWeeks(weeks.includes(n) ? weeks.filter((w) => w !== n) : [...weeks, n].sort((a, b) => a - b));
