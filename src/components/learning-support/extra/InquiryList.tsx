@@ -9,6 +9,8 @@ export interface Inquiry {
   /** 제목 앞 작은 글씨 (학습 Q&A 의 과목 · 반) — 1:1 문의는 없음 */
   tag?: string | null;
   title: string;
+  /** 운영팀 공지 (1:1 문의 맨 위 고정 글) — 답변 대신 공지 배지, 답변 칸 없음 */
+  notice?: boolean;
   /** 문의일 (YY.MM.DD) */
   date: string;
   body: string;
@@ -52,7 +54,9 @@ export default function InquiryList({
               onClick={() => setOpenId(isOpen ? null : item.id)}
             >
               <span className="lx-inquiry-status">
-                {item.answer ? (
+                {item.notice ? (
+                  <span className="ds-badge ds-badge--brand">공지</span>
+                ) : item.answer ? (
                   <span className="ds-badge ds-badge--success">답변 완료</span>
                 ) : (
                   <span className="ds-badge ds-badge--neutral">답변 대기</span>
@@ -72,7 +76,7 @@ export default function InquiryList({
                   <div className="lx-post-body">
                     <p className="lx-article-text">{item.body}</p>
                   </div>
-                  {item.answer ? (
+                  {item.notice ? null : item.answer ? (
                     <section className="lx-answer">
                       <div className="lx-answer-head">
                         <strong>답변</strong>

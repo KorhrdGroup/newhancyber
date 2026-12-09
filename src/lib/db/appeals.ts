@@ -21,6 +21,12 @@ const NOT_CONFIRMED = (enrollment: string) =>
   `NOT EXISTS (SELECT 1 FROM dbo.conf_grades cg WHERE cg.enrollment_id = ${enrollment} AND cg.confirmed_at IS NOT NULL)`;
 /** 시험은 마감이 지난 것만 — 마감 전에 문항 정오가 보이면 아직 응시 중인 사람에게 정답이 샌다. 마감이 없는 시험은 받지 않는다 */
 const EXAM_CLOSED = (a: string) => `${a}.close_at IS NOT NULL AND SYSDATETIME() > ${a}.close_at`;
+/**
+ * 실습 과목은 이의신청 대상이 아니다 — 옛 사이트 appealList.asp 의 `lect_type = '075001'`(일반 과목)과 같게.
+ * 실습 점수는 교강사 실습 수강 관리가 따로 매긴다. 별칭.칸(e.class_id 등)을 넘길 것.
+ */
+const NOT_PRACTICE = (classIdCol: string) =>
+  `EXISTS (SELECT 1 FROM dbo.classes pc JOIN dbo.courses pco ON pco.course_id = pc.course_id WHERE pc.class_id = ${classIdCol} AND pco.is_practice = 0)`;
 /** 시험 구분 순서 (가나다순이면 기말이 먼저 온다) */
 const KIND_ORDER = (a: string) => `CASE ${a}.kind WHEN N'중간고사' THEN 1 WHEN N'기말고사' THEN 2 ELSE 3 END`;
 
@@ -48,8 +54,10 @@ export async function listMyAppeals(memberId: number, group: AppealGroup): Promi
       CASE WHEN q.question_id IS NULL THEN NULL
            ELSE a.kind + CASE WHEN a.kind = N'퀴즈' THEN N' ' + CAST(a.round_no AS NVARCHAR(5)) + N'회' ELSE N'' END
                 + N' ' + CAST(q.question_no AS NVARCHAR(5)) + N'번' END AS questionLabel,
-      ISNULL(ap.content, N'') AS content, ap.status, ap.answer_fixed AS answerFixed, ap.reply,
-      ${KST("ap.created_at")} AS createdAt, ${KST("ap.processed_at")} AS processedAt
+      -- 「신청」으로 되돌린 신청에 남은 처리 의견 · 처리일은 보이지 않는다(교강사 · 관리자가 다시 처리하기 전까지)
+      ISNULL(ap.content, N'') AS content, ap.status, ap.answer_fixed AS answerFixed,
+      CASE WHEN ap.status = N'신청' THEN NULL ELSE ap.reply END AS reply,
+      ${KST("ap.created_at")} AS createdAt, CASE WHEN ap.status = N'신청' THEN NULL ELSE ${KST("ap.processed_at")} END AS processedAt
     FROM dbo.appeals ap
     JOIN dbo.enrollments e ON e.enrollment_id = ap.enrollment_id AND e.member_id = @m
     JOIN dbo.classes cl ON cl.class_id = e.class_id
@@ -67,7 +75,7 @@ export interface AppealClassOption {
   label: string;
 }
 
-/** 기타 이의신청에서 고를 과목 — 내 수강(수강 취소 · 수강 대기 뺌), 최근 학기부터 */
+/** 기타 이의신청에서 고를 과목 — 내 수강(수강 취소 · 수강 대기 뺌, 실습 과목 뺌), 최근 학기부터 */
 export async function listMyAppealClasses(memberId: number): Promise<AppealClassOption[]> {
   const pool = await getPool();
   const r = await pool.request().input("m", sql.Int, memberId).query<AppealClassOption>(`
@@ -76,7 +84,7 @@ export async function listMyAppealClasses(memberId: number): Promise<AppealClass
     JOIN dbo.classes cl ON cl.class_id = e.class_id
     JOIN dbo.semesters se ON se.semester_id = cl.semester_id
     JOIN dbo.courses co ON co.course_id = cl.course_id
-    WHERE e.member_id = @m AND e.status IN (N'수강 중', N'수료', N'미수료') AND ${NOT_CONFIRMED("e.enrollment_id")}
+    WHERE e.member_id = @m AND e.status IN (N'수강 중', N'수료', N'미수료') AND co.is_practice = 0 AND ${NOT_CONFIRMED("e.enrollment_id")}
     ORDER BY se.study_start DESC, co.name, cl.class_no`);
   return r.recordset;
 }
@@ -131,7 +139,7 @@ export async function listMyAppealExams(memberId: number): Promise<AppealExamOpt
     JOIN dbo.courses co ON co.course_id = cl.course_id
     JOIN dbo.assessment_questions q ON q.assessment_id = a.assessment_id
     LEFT JOIN dbo.submission_answers sa ON sa.submission_id = sb.submission_id AND sa.question_id = q.question_id
-    WHERE sb.status IN (N'제출 완료', N'채점 완료') AND ${EXAM_CLOSED("a")} AND ${NOT_CONFIRMED("e.enrollment_id")}
+    WHERE sb.status IN (N'제출 완료', N'채점 완료') AND co.is_practice = 0 AND ${EXAM_CLOSED("a")} AND ${NOT_CONFIRMED("e.enrollment_id")}
     ORDER BY se.study_start DESC, co.name, cl.class_no, ${KIND_ORDER("a")}, a.round_no, sb.is_retest, q.question_no`);
   const map = new Map<number, AppealExamOption>();
   for (const row of r.recordset) {
@@ -176,7 +184,8 @@ export async function createExamAppeal(memberId: number, submissionId: number, q
       JOIN dbo.enrollments e ON e.enrollment_id = sb.enrollment_id AND e.member_id = @m AND e.status IN (N'수강 중', N'수료', N'미수료')
       JOIN dbo.assessments a ON a.assessment_id = sb.assessment_id AND a.kind IN (${kindList(EXAM_APPEAL_KINDS)})
       JOIN dbo.assessment_questions q ON q.assessment_id = a.assessment_id AND q.question_id = @qid
-      WHERE sb.submission_id = @sid AND sb.status IN (N'제출 완료', N'채점 완료') AND ${EXAM_CLOSED("a")} AND ${NOT_CONFIRMED("sb.enrollment_id")};
+      WHERE sb.submission_id = @sid AND sb.status IN (N'제출 완료', N'채점 완료') AND ${EXAM_CLOSED("a")} AND ${NOT_CONFIRMED("sb.enrollment_id")}
+        AND ${NOT_PRACTICE("e.class_id")};
       IF @enrollment IS NULL
         SET @result = N'notMine';
       ELSE IF EXISTS (SELECT 1 FROM dbo.appeals WITH (UPDLOCK, HOLDLOCK)
@@ -193,7 +202,7 @@ export async function createExamAppeal(memberId: number, submissionId: number, q
   return r.recordset[0].result;
 }
 
-/** 기타 이의신청 넣기 — 그 차수가 내 수강(수강 중 · 수료 · 미수료)인지 확인. 60초 안 같은 내용은 한 번만 */
+/** 기타 이의신청 넣기 — 그 차수가 내 수강(수강 중 · 수료 · 미수료, 실습 과목 아님)인지 확인. 60초 안 같은 내용은 한 번만 */
 export async function createEtcAppeal(memberId: number, classId: number, kind: EtcAppealKind, content: string): Promise<AppealCreateResult> {
   const pool = await getPool();
   const r = await pool
@@ -207,7 +216,7 @@ export async function createEtcAppeal(memberId: number, classId: number, kind: E
       BEGIN TRAN;
       DECLARE @enrollment INT = (SELECT TOP 1 e.enrollment_id FROM dbo.enrollments e
                                  WHERE e.member_id = @m AND e.class_id = @c AND e.status IN (N'수강 중', N'수료', N'미수료')
-                                   AND ${NOT_CONFIRMED("e.enrollment_id")});
+                                   AND ${NOT_CONFIRMED("e.enrollment_id")} AND ${NOT_PRACTICE("e.class_id")});
       DECLARE @result NVARCHAR(10);
       IF @enrollment IS NULL
         SET @result = N'notMine';
