@@ -43,7 +43,7 @@ export function SearchBox({
       {lead}
       {total !== undefined && (
         <p className="lx-board-count">
-          총 <strong>{total}</strong>건
+          총 <strong>{total.toLocaleString("ko-KR")}</strong>건
         </p>
       )}
       <div className={`lx-board-search${filters ? " lx-board-search--wide" : ""}`}>

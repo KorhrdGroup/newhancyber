@@ -26,6 +26,9 @@ const REASON_TEXT: Record<PaymentBlockReason, string> = {
   notOpen: "수강신청 기간이 아닌 과목",
   closed: "마감된 과목",
   applied: "이미 신청한 과목",
+  // 반 배정 실패 (옛 pay_run 「정원이 초과되었습니다 · 분반이 불가능합니다 — 관리자에게 문의해 주세요」)
+  divFull: "정원이 초과된 과목(관리자에게 문의해 주세요)",
+  noDiv: "반 배정이 안 되는 과목(관리자에게 문의해 주세요)",
 };
 
 function errorSummary(err: unknown): string {

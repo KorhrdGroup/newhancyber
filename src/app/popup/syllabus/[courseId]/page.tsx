@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import PopupShell from "@/components/my-classroom/PopupShell";
 import { PrintButton } from "@/components/my-classroom/PopupActions";
 import { getSyllabus } from "@/components/my-classroom/classroomData";
+import RichText from "@/components/RichText";
 import { getClassSyllabus } from "@/lib/classroom";
 
 export const metadata: Metadata = { title: "강의계획서" };
@@ -17,6 +18,7 @@ export default async function SyllabusPopup({ params }: { params: Promise<{ cour
 
   return (
     <PopupShell title="강의계획서" sub={s.overview[0].value} footer={<PrintButton />}>
+      {s.notOpen && <p className="pp-text pp-notice">아직 사용 중이 아닌 차수예요. 내용이 바뀔 수 있어요.</p>}
       <div className="pp-box">
         <h2 className="pp-box-title">과목 개요</h2>
         <table className="ds-table ds-table--info">
@@ -24,7 +26,7 @@ export default async function SyllabusPopup({ params }: { params: Promise<{ cour
             {s.overview.map((row) => (
               <tr key={row.label}>
                 <th>{row.label}</th>
-                <td>{row.value}</td>
+                <td className="pp-lines">{row.value}</td>
               </tr>
             ))}
           </tbody>
@@ -32,20 +34,43 @@ export default async function SyllabusPopup({ params }: { params: Promise<{ cour
       </div>
       <div className="pp-box">
         <h2 className="pp-box-title">강의 소개</h2>
-        <p className="pp-text" style={{ whiteSpace: "pre-line" }}>
-          {s.intro || "강의 소개가 아직 없어요."}
-        </p>
-        {s.goals.length > 0 && (
+        {s.introHtml ? (
+          <RichText html={s.introHtml} />
+        ) : (
+          <p className="pp-text" style={{ whiteSpace: "pre-line" }}>
+            {s.intro || "강의 소개가 아직 없어요."}
+          </p>
+        )}
+        {(s.goalHtml || s.goals.length > 0) && (
           <>
             <h2 className="pp-box-title ds-mt-20">강의 목표</h2>
-            <ul className="pp-list">
-              {s.goals.map((g) => (
-                <li key={g}>{g}</li>
-              ))}
-            </ul>
+            {s.goalHtml ? (
+              <RichText html={s.goalHtml} />
+            ) : (
+              <ul className="pp-list">
+                {s.goals.map((g) => (
+                  <li key={g}>{g}</li>
+                ))}
+              </ul>
+            )}
           </>
         )}
       </div>
+      {s.practice && s.practice.length > 0 && (
+        <div className="pp-box">
+          <h2 className="pp-box-title">실습 일정</h2>
+          <table className="ds-table ds-table--info">
+            <tbody>
+              {s.practice.map((p) => (
+                <tr key={p.label}>
+                  <th>{p.label}</th>
+                  <td>{p.value}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
       <div className="pp-box">
         <h2 className="pp-box-title">평가 기간</h2>
         {s.periods.length === 0 ? (
@@ -111,14 +136,19 @@ export default async function SyllabusPopup({ params }: { params: Promise<{ cour
       </div>
       <div className="pp-box">
         <h2 className="pp-box-title">교강사</h2>
-        <p className="ds-body-16-semibold">{s.instructor.name}</p>
-        {s.instructor.career.length > 0 && (
-          <ul className="pp-list ds-mt-8">
-            {s.instructor.career.map((c) => (
-              <li key={c}>{c}</li>
-            ))}
-          </ul>
-        )}
+        <div className="pp-teacher">
+          {s.instructor.photo && <img src={s.instructor.photo} alt={`${s.instructor.name} 교강사 사진`} className="pp-teacher-photo" />}
+          <div>
+            <p className="ds-body-16-semibold">{s.instructor.name}</p>
+            {s.instructor.career.length > 0 && (
+              <ul className="pp-list ds-mt-8">
+                {s.instructor.career.map((c) => (
+                  <li key={c}>{c}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
       </div>
     </PopupShell>
   );

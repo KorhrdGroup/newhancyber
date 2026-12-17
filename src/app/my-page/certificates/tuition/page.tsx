@@ -51,7 +51,7 @@ export default async function TuitionCertificatePage() {
       <PageTabs items={certificateTabs} />
       <Guide
         items={[
-          "연말정산 교육비 공제를 신청할 때 쓰는 증명서예요.",
+          "연말정산 교육비 공제를 신청할 때 쓰는 증명서예요. 출력 창에서 교육비를 낸 소득자(신청인)의 정보를 적고 인쇄하세요.",
           "돈을 낸 결제(환불이 없거나 끝난 것)만 들어가요. 한 해 결제(결제일 기준)를 한 장에 모아 받거나, 결제 건별로 받을 수 있어요.",
           "환불된 금액은 빠지고, 쿠폰 할인 뒤 실제로 낸 금액으로 표시돼요. 환불 처리 중인 결제는 환불이 끝난 뒤에 발급할 수 있어요.",
           "평생교육바우처로 낸 금액은 본인이 낸 교육비가 아니라 들어가지 않아요.",
@@ -88,7 +88,8 @@ export default async function TuitionCertificatePage() {
                 <td data-label="결제 수단">{p.method}</td>
                 <td data-label="납입 금액">{formatWon(p.amount)}</td>
                 <td data-label="상태">
-                  <Badge>{p.status}</Badge>
+                  {/* 낸 과목만 담긴 줄이라 「입금 대기」로 보이면 안 낸 돈으로 읽힌다 */}
+                  <Badge>{p.status === "입금 대기" ? "일부 입금" : p.status}</Badge>
                 </td>
                 <td data-label="발급">
                   <PopupButton href={`/popup/print/tuition/${p.id}`}>발급받기</PopupButton>

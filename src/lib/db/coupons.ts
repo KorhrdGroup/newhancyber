@@ -57,9 +57,9 @@ export async function listMemberCoupons(memberId: number): Promise<MemberCouponR
       -- 쓴 과목: 과목 쿠폰은 그 줄, 주문 쿠폰은 결제의 첫 과목 「외 n과목」
       COALESCE(uc.name, CASE WHEN cp.payment_id IS NULL THEN NULL ELSE
         (SELECT TOP 1 co.name FROM dbo.payment_items i JOIN dbo.classes cl ON cl.class_id = i.class_id JOIN dbo.courses co ON co.course_id = cl.course_id
-         WHERE i.payment_id = cp.payment_id ORDER BY i.payment_item_id)
-        + CASE WHEN (SELECT COUNT(*) FROM dbo.payment_items i WHERE i.payment_id = cp.payment_id) > 1
-               THEN N' 외 ' + CAST((SELECT COUNT(*) FROM dbo.payment_items i WHERE i.payment_id = cp.payment_id) - 1 AS NVARCHAR(5)) + N'과목' ELSE N'' END END) AS usedCourse,
+         WHERE i.payment_id = cp.payment_id AND i.changed_to_item_id IS NULL ORDER BY i.payment_item_id)
+        + CASE WHEN (SELECT COUNT(*) FROM dbo.payment_items i WHERE i.payment_id = cp.payment_id AND i.changed_to_item_id IS NULL) > 1
+               THEN N' 외 ' + CAST((SELECT COUNT(*) FROM dbo.payment_items i WHERE i.payment_id = cp.payment_id AND i.changed_to_item_id IS NULL) - 1 AS NVARCHAR(5)) + N'과목' ELSE N'' END END) AS usedCourse,
       kc.name AS classCourse
     FROM dbo.coupons cp
     JOIN dbo.coupon_masters cm ON cm.master_id = cp.master_id

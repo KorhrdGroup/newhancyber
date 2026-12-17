@@ -36,6 +36,8 @@ export interface CertificateRow {
   term: string;
   title: string;
   period: string;
+  /** 학점 (수강 확인서 · 성적 증명서 목록) */
+  credit?: number;
   status: string;
   tone: Tone;
   /** 출력 팝업 주소. 없으면 아직 발급할 수 없음 */
@@ -48,6 +50,7 @@ export function getEnrollmentRows(): CertificateRow[] {
   return getOngoingCourses().map((c) => ({
     id: c.id,
     term: c.term,
+    credit: c.credit,
     title: c.title,
     period: `${c.studyStart} ~ ${c.studyEnd}`,
     status: "수강 중",
@@ -62,6 +65,7 @@ export function getTranscriptRows(): CertificateRow[] {
   const finished = getFinishedCourses().map<CertificateRow>((c) => ({
     id: c.id,
     term: c.term,
+    credit: c.credit,
     title: c.title,
     period: `${c.studyStart} ~ ${c.studyEnd}`,
     status: c.grade ? `성적 확정 (${c.grade.letter})` : "성적 미확정",
@@ -71,6 +75,7 @@ export function getTranscriptRows(): CertificateRow[] {
   const ongoing = getOngoingCourses().map<CertificateRow>((c) => ({
     id: c.id,
     term: c.term,
+    credit: c.credit,
     title: c.title,
     period: `${c.studyStart} ~ ${c.studyEnd}`,
     status: "성적 미확정",
@@ -239,20 +244,10 @@ export const sampleMember = {
   postalCode: "11690",
   address: "경기도 의정부시 의정부동 486-11",
   addressDetail: "101동 101호",
-  education: "high-school",
+  education: "고등학교",
   smsConsent: true,
   emailConsent: false,
 };
 
 export const phonePrefixes = ["010", "011", "016", "017", "018", "019"];
 export const emailDomains = ["naver.com", "gmail.com", "daum.net", "hanmail.net", "yahoo.com"];
-/** 회원가입(SignupForm)과 같은 목록 */
-export const educationLevels = [
-  { value: "high-school", label: "고등학교 졸업" },
-  { value: "college-2", label: "전문대학 졸업(2년제)" },
-  { value: "college-3", label: "전문대학 졸업(3년제)" },
-  { value: "university-enrolled", label: "대학교 재학" },
-  { value: "university-dropout", label: "대학교 중퇴" },
-  { value: "university-4", label: "대학교 졸업(4년제)" },
-  { value: "other", label: "기타" },
-];

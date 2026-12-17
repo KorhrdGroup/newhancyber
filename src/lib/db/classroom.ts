@@ -1,5 +1,6 @@
 import "server-only";
 import { ATTEND_ABSENT, ATTEND_APPLY, ATTEND_DONE, ATTEND_TOTAL } from "./attendSql";
+import { COURSE_GRADING_APPLY, GRADING_APPLY } from "../gradingCriteria";
 import { getPool, sql } from "./client";
 
 /**
@@ -13,6 +14,12 @@ import { getPool, sql } from "./client";
 const DOT = (col: string) => `REPLACE(CONVERT(CHAR(10), ${col}, 23), '-', '.')`;
 const DOT_TIME = (col: string) => `REPLACE(CONVERT(VARCHAR(16), DATEADD(HOUR, 9, ${col}), 120), '-', '.')`;
 
+
+/** 반영 비율 · 수료 기준 칸 (GRADING_APPLY 의 gw) */
+const GRADING_COLS = `CAST(gw.w_attend AS INT) AS wAttend, CAST(gw.w_mid AS INT) AS wMid, CAST(gw.w_final AS INT) AS wFinal, CAST(gw.w_homework AS INT) AS wHomework,
+      CAST(gw.w_quiz AS INT) AS wQuiz, CAST(gw.w_discussion AS INT) AS wDiscussion, CAST(gw.w_activity AS INT) AS wActivity,
+      CAST(gw.w_offline AS INT) AS wOffline, CAST(gw.w_site AS INT) AS wSite, CAST(gw.w_journal AS INT) AS wJournal, CAST(gw.w_eval AS INT) AS wEval,
+      CAST(gw.cert_attend AS INT) AS certAttend, CAST(gw.cert_score AS INT) AS certScore`;
 export interface EnrollmentRow {
   classId: number;
   enrollmentId: number;
@@ -51,12 +58,35 @@ export interface EnrollmentRow {
   wQuiz: number | null;
   wDiscussion: number | null;
   wActivity: number | null;
+  /** 실습 반영 비율 · 수료 기준 (DB 047 — 수강의 성적 기준, 옛 STD_SC) */
+  wOffline: number | null;
+  wSite: number | null;
+  wJournal: number | null;
+  wEval: number | null;
+  certAttend: number | null;
+  certScore: number | null;
+  /** 실습 점수 원점수 (practicum_records — 실습 과목만, 확정 전 성적 보기) */
+  offlineScore: number | null;
+  siteScore: number | null;
+  journalScore: number | null;
+  evalScore: number | null;
   contentId: number | null;
   /** 관리자 「성적 보고」에서 확정했는지 (conf_grades.confirmed_at) — 성적증명서는 확정된 것만 */
   gradeConfirmed: boolean;
   /** 실습 사전 서류를 다 냈는지 — 1 · 2차 묶음마다 「완료」거나 그 묶음 체크가 모두 켜짐(팝업 n/5 와 같은 기준, 실습 과목이 아니면 0) */
   practiceDocsDone: boolean;
+  /** 실습 차수 일정 (DB 036, 관리자 차수 관리에서 넣음 — 일시는 한국 시각 그대로 「YYYY.MM.DD HH:mm」), 비면 null */
+  practiceOtAt: string | null;
+  practiceMidEvalAt: string | null;
+  practiceFinalEvalAt: string | null;
+  practiceJournalStart: string | null;
+  practiceJournalEnd: string | null;
+  practicePeriodStart: string | null;
+  practicePeriodEnd: string | null;
 }
+
+/** 한국 시각 그대로 저장한 일시(DB 036 실습 일정) — 「YYYY.MM.DD HH:mm」 */
+const DOT_KST = (col: string) => `REPLACE(CONVERT(VARCHAR(16), ${col}, 120), '-', '.')`;
 
 /** 그 회원의 수강 (classId 를 주면 그 차수 하나) — 최근 학기부터 */
 export async function readEnrollments(memberId: number, classId: number | null = null): Promise<EnrollmentRow[]> {
@@ -73,8 +103,9 @@ export async function readEnrollments(memberId: number, classId: number | null =
       CAST(e.total_score AS FLOAT) AS totalScore, e.grade,
       CAST(e.mid_score AS FLOAT) AS midScore, CAST(e.final_score AS FLOAT) AS finalScore, CAST(e.homework_score AS FLOAT) AS homeworkScore,
       CAST(e.quiz_score AS FLOAT) AS quizScore, CAST(e.discussion_score AS FLOAT) AS discussionScore, CAST(e.activity_score AS FLOAT) AS activityScore,
-      CAST(g.w_attend AS INT) AS wAttend, CAST(g.w_mid AS INT) AS wMid, CAST(g.w_final AS INT) AS wFinal, CAST(g.w_homework AS INT) AS wHomework,
-      CAST(g.w_quiz AS INT) AS wQuiz, CAST(g.w_discussion AS INT) AS wDiscussion, CAST(g.w_activity AS INT) AS wActivity,
+      ${GRADING_COLS},
+      CAST(prs.offline_attend_score AS FLOAT) AS offlineScore, CAST(prs.site_score AS FLOAT) AS siteScore,
+      CAST(prs.journal_score AS FLOAT) AS journalScore, CAST(prs.eval_score AS FLOAT) AS evalScore,
       co.content_id AS contentId,
       CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.conf_grades cg WHERE cg.enrollment_id = e.enrollment_id AND cg.confirmed_at IS NOT NULL)
                 THEN 1 ELSE 0 END AS BIT) AS gradeConfirmed,
@@ -82,14 +113,22 @@ export async function readEnrollments(memberId: number, classId: number | null =
                   SELECT 1 FROM dbo.practicum_records pr WHERE pr.enrollment_id = e.enrollment_id
                     AND (pr.pre1_status = N'완료' OR (pr.doc_transcript = 1 AND pr.doc_privacy = 1 AND pr.doc_profile = 1))
                     AND (pr.pre2_status = N'완료' OR (pr.doc_schedule = 1 AND pr.doc_agency = 1)))
-                THEN 1 ELSE 0 END AS BIT) AS practiceDocsDone
+                THEN 1 ELSE 0 END AS BIT) AS practiceDocsDone,
+      ${DOT_KST("cl.practice_ot_at")} AS practiceOtAt, ${DOT_KST("cl.practice_mid_eval_at")} AS practiceMidEvalAt,
+      ${DOT_KST("cl.practice_final_eval_at")} AS practiceFinalEvalAt,
+      ${DOT("cl.practice_journal_start")} AS practiceJournalStart, ${DOT("cl.practice_journal_end")} AS practiceJournalEnd,
+      ${DOT("cl.practice_period_start")} AS practicePeriodStart, ${DOT("cl.practice_period_end")} AS practicePeriodEnd
     FROM dbo.enrollments e
     JOIN dbo.classes cl ON cl.class_id = e.class_id
     JOIN dbo.semesters s ON s.semester_id = cl.semester_id
     JOIN dbo.courses co ON co.course_id = cl.course_id
     LEFT JOIN dbo.course_categories cc ON cc.category_id = co.category_id
-    LEFT JOIN dbo.teachers t ON t.teacher_id = cl.teacher_id
-    LEFT JOIN dbo.class_grading g ON g.class_id = cl.class_id
+    -- 교강사 = 내가 배정된 반의 교강사 (DB 046 — 옛 CLS_DIV.tea_idx), 미배정이면 대표 교강사
+    LEFT JOIN dbo.class_divisions dv ON dv.division_id = e.division_id AND dv.is_deleted = 0
+    LEFT JOIN dbo.teachers t ON t.teacher_id = CASE WHEN dv.division_id IS NOT NULL THEN dv.teacher_id ELSE cl.teacher_id END
+    ${GRADING_APPLY("e.enrollment_id", "cl.course_id", "co.is_practice")}
+    OUTER APPLY (SELECT p.offline_attend_score, p.site_score, p.journal_score, p.eval_score
+                   FROM dbo.practicum_records p WHERE p.enrollment_id = e.enrollment_id AND co.is_practice = 1) prs
     ${ATTEND_APPLY}
     WHERE e.member_id = @m AND e.status <> N'수강 취소' AND (@c IS NULL OR cl.class_id = @c)
     ORDER BY s.study_start DESC, co.name, cl.class_no`);
@@ -126,20 +165,32 @@ export interface AssessmentRow {
   /** 본 응시 제출 상태 (없으면 null = 미응시) */
   submissionStatus: string | null;
   score: number | null;
+  /** 추가 시험이 부여된 시험 (DB 042) — 기간 · 제출은 추가 시험 것 */
+  isRetest: boolean;
 }
 
-/** 그 차수의 평가와 이 수강의 제출 — 추가 시험(is_retest = 1)이 있으면 그 줄, 없으면 본 응시 (교강사 · 관리자 점수 계산과 같게) */
+/**
+ * 그 차수의 평가와 이 수강의 제출 — 추가 시험이 부여됐으면(retest_grants, DB 042) 추가 시험 기간 · 추가 시험 응시(없으면 미응시),
+ * 아니면 본 응시 (교강사 · 관리자 점수 계산과 같게 — 부여되면 첫 응시는 세지 않는다)
+ */
 export async function readAssessments(classId: number, enrollmentId: number): Promise<AssessmentRow[]> {
   const pool = await getPool();
   const r = await pool.request().input("c", sql.Int, classId).input("e", sql.Int, enrollmentId).query<AssessmentRow>(`
     SELECT a.assessment_id AS assessmentId, a.kind, CAST(a.round_no AS INT) AS roundNo, a.title, CAST(a.max_score AS FLOAT) AS maxScore,
-      ${DOT_TIME("a.open_at")} AS openAt, ${DOT_TIME("a.close_at")} AS closeAt,
-      CASE WHEN a.open_at IS NOT NULL AND SYSDATETIME() < a.open_at THEN 'before'
-           WHEN a.close_at IS NOT NULL AND SYSDATETIME() > a.close_at THEN 'closed' ELSE 'open' END AS phase,
-      sb.status AS submissionStatus, CAST(CASE WHEN sb.status = N'채점 완료' THEN sb.score END AS FLOAT) AS score
+      ${DOT_TIME("p.open_at")} AS openAt, ${DOT_TIME("p.close_at")} AS closeAt,
+      CASE WHEN p.open_at IS NOT NULL AND SYSDATETIME() < p.open_at THEN 'before'
+           WHEN p.close_at IS NOT NULL AND SYSDATETIME() > p.close_at THEN 'closed' ELSE 'open' END AS phase,
+      sb.status AS submissionStatus, CAST(CASE WHEN sb.status = N'채점 완료' THEN sb.score END AS FLOAT) AS score,
+      CAST(CASE WHEN g.grant_id IS NULL THEN 0 ELSE 1 END AS BIT) AS isRetest
     FROM dbo.assessments a
+    LEFT JOIN dbo.retest_grants g ON g.assessment_id = a.assessment_id AND g.enrollment_id = @e
+                                 AND a.kind IN (N'중간고사', N'기말고사', N'퀴즈')
+    CROSS APPLY (SELECT CASE WHEN g.grant_id IS NULL THEN a.open_at ELSE g.open_at END AS open_at,
+                        CASE WHEN g.grant_id IS NULL THEN a.close_at ELSE g.close_at END AS close_at) p
     OUTER APPLY (SELECT TOP 1 x.status, x.score FROM dbo.submissions x
-                 WHERE x.assessment_id = a.assessment_id AND x.enrollment_id = @e ORDER BY x.is_retest DESC) sb
+                 WHERE x.assessment_id = a.assessment_id AND x.enrollment_id = @e
+                   AND (g.grant_id IS NULL OR x.is_retest = 1)
+                 ORDER BY x.is_retest DESC) sb
     WHERE a.class_id = @c
     ORDER BY CASE a.kind WHEN N'중간고사' THEN 1 WHEN N'기말고사' THEN 2 WHEN N'과제' THEN 3 WHEN N'퀴즈' THEN 4
                          WHEN N'토론' THEN 5 ELSE 6 END, a.round_no`);
@@ -156,10 +207,30 @@ export interface SyllabusRow {
   classNo: number;
   studyStart: string;
   studyEnd: string;
+  studyStartYmd: string;
+  /** 사용 중인 차수 · 학기 · 과목인지 — 아니면 화면에 안내 (관리자 · 교강사가 만들면서 미리 봄) */
+  isOpen: boolean;
   intro: string | null;
   goal: string | null;
+  /** 편집기 글 (DB 062) — 예전에 글자로 쓴 과목은 NULL */
+  introHtml: string | null;
+  goalHtml: string | null;
+  bachelorMajors: string | null;
+  associateMajors: string | null;
+  appealStart: string | null;
+  appealEnd: string | null;
+  practiceType: string | null;
+  practiceOtAt: string | null;
+  practiceMidEvalAt: string | null;
+  practiceFinalEvalAt: string | null;
+  practiceJournalStart: string | null;
+  practiceJournalEnd: string | null;
+  practicePeriodStart: string | null;
+  practicePeriodEnd: string | null;
   teacherName: string | null;
   teacherIntro: string | null;
+  /** 교강사 사진 바뀐 때 — 사진이 없으면 null (DB 036) */
+  teacherPhotoVersion: string | null;
   contentId: number | null;
   wAttend: number | null;
   wMid: number | null;
@@ -168,6 +239,28 @@ export interface SyllabusRow {
   wQuiz: number | null;
   wDiscussion: number | null;
   wActivity: number | null;
+  /** 실습 반영 비율 · 수료 기준 (DB 047 — 수강의 성적 기준, 옛 STD_SC) */
+  wOffline: number | null;
+  wSite: number | null;
+  wJournal: number | null;
+  wEval: number | null;
+  certAttend: number | null;
+  certScore: number | null;
+}
+
+/**
+ * 강의계획서 교강사 사진 (DB 036) — 차수 번호로만 찾는다(교강사 번호를 주소에 두지 않음).
+ * 사용 중인 교강사만 — 차수는 강의계획서처럼 사용 여부를 따지지 않는다.
+ */
+export async function readSyllabusPhoto(classId: number): Promise<{ data: Buffer; type: string } | null> {
+  const pool = await getPool();
+  const r = await pool.request().input("c", sql.Int, classId).query<{ data: Buffer; type: string }>(`
+    SELECT t.photo AS data, t.photo_type AS type
+    FROM dbo.classes cl
+    JOIN dbo.courses co ON co.course_id = cl.course_id
+    JOIN dbo.teachers t ON t.teacher_id = COALESCE(cl.teacher_id, co.teacher_id)
+    WHERE cl.class_id = @c AND t.is_active = 1 AND t.photo IS NOT NULL`);
+  return r.recordset[0] ?? null;
 }
 
 export interface SyllabusPeriodRow {
@@ -178,8 +271,9 @@ export interface SyllabusPeriodRow {
 }
 
 /**
- * 강의계획서 — 과목 소개 · 목표(courses.intro · goal, LMS 과목 관리) · 성적 기준(class_grading) · 평가 기간(assessments) ·
- * 주차별 차시(CDMS 콘텐츠) · 교강사(teachers). 과목 안내라 회원 정보는 없다 — 켜진(is_active) 차수만.
+ * 강의계획서 — 과목 소개 · 목표(courses.intro · goal, LMS 과목 관리) · 성적 기준(과목 course_grading — DB 047) · 평가 기간(assessments) ·
+ * 주차별 차시(CDMS 콘텐츠) · 교강사(teachers). 과목 안내라 회원 정보는 없다.
+ * 옛 inc/study_plan.asp 처럼 미사용 차수도 열린다 — 관리자 · 교강사 차수 목록의 「미리보기」가 이 화면이다.
  */
 export async function readSyllabus(classId: number): Promise<{ head: SyllabusRow; periods: SyllabusPeriodRow[]; lessons: LessonRow[] } | null> {
   const pool = await getPool();
@@ -188,20 +282,29 @@ export async function readSyllabus(classId: number): Promise<{ head: SyllabusRow
     req().query<SyllabusRow>(`
       SELECT cl.class_id AS classId, co.name AS courseName, CAST(co.credit AS INT) AS credit, co.is_practice AS isPractice, cc.name AS category,
         s.name AS semester, CAST(cl.class_no AS INT) AS classNo, ${DOT("s.study_start")} AS studyStart, ${DOT("s.study_end")} AS studyEnd,
-        co.intro, co.goal, t.name AS teacherName, t.intro AS teacherIntro, co.content_id AS contentId,
-        CAST(g.w_attend AS INT) AS wAttend, CAST(g.w_mid AS INT) AS wMid, CAST(g.w_final AS INT) AS wFinal, CAST(g.w_homework AS INT) AS wHomework,
-        CAST(g.w_quiz AS INT) AS wQuiz, CAST(g.w_discussion AS INT) AS wDiscussion, CAST(g.w_activity AS INT) AS wActivity
+        CONVERT(CHAR(10), s.study_start, 23) AS studyStartYmd,
+        CAST(CASE WHEN cl.is_active = 1 AND s.is_active = 1 AND co.is_active = 1 THEN 1 ELSE 0 END AS BIT) AS isOpen,
+        co.intro, co.goal, co.intro_html AS introHtml, co.goal_html AS goalHtml,
+        co.bachelor_majors AS bachelorMajors, co.associate_majors AS associateMajors,
+        ${DOT("s.appeal_start")} AS appealStart, ${DOT("s.appeal_end")} AS appealEnd, co.practice_type AS practiceType,
+        ${DOT_KST("cl.practice_ot_at")} AS practiceOtAt, ${DOT_KST("cl.practice_mid_eval_at")} AS practiceMidEvalAt,
+        ${DOT_KST("cl.practice_final_eval_at")} AS practiceFinalEvalAt,
+        ${DOT("cl.practice_journal_start")} AS practiceJournalStart, ${DOT("cl.practice_journal_end")} AS practiceJournalEnd,
+        ${DOT("cl.practice_period_start")} AS practicePeriodStart, ${DOT("cl.practice_period_end")} AS practicePeriodEnd,
+        t.name AS teacherName, t.intro AS teacherIntro, co.content_id AS contentId,
+        CASE WHEN t.photo IS NULL OR t.is_active = 0 THEN NULL ELSE CONVERT(VARCHAR(20), ISNULL(t.updated_at, t.created_at), 126) END AS teacherPhotoVersion,
+        ${GRADING_COLS}
       FROM dbo.classes cl
       JOIN dbo.semesters s ON s.semester_id = cl.semester_id
       JOIN dbo.courses co ON co.course_id = cl.course_id
       LEFT JOIN dbo.course_categories cc ON cc.category_id = co.category_id
       LEFT JOIN dbo.teachers t ON t.teacher_id = COALESCE(cl.teacher_id, co.teacher_id)
-      LEFT JOIN dbo.class_grading g ON g.class_id = cl.class_id
-      WHERE cl.class_id = @c AND cl.is_active = 1`),
+      ${COURSE_GRADING_APPLY("cl.course_id", "co.is_practice")}
+      WHERE cl.class_id = @c`),
     req().query<SyllabusPeriodRow>(`
       SELECT a.kind, CAST(a.round_no AS INT) AS roundNo, ${DOT_TIME("a.open_at")} AS openAt, ${DOT_TIME("a.close_at")} AS closeAt
-      FROM dbo.assessments a WHERE a.class_id = @c AND a.kind IN (N'중간고사', N'기말고사', N'과제')
-      ORDER BY CASE a.kind WHEN N'중간고사' THEN 1 WHEN N'기말고사' THEN 2 ELSE 3 END, a.round_no`),
+      FROM dbo.assessments a WHERE a.class_id = @c
+      ORDER BY CASE a.kind WHEN N'중간고사' THEN 1 WHEN N'기말고사' THEN 2 WHEN N'과제' THEN 3 WHEN N'퀴즈' THEN 4 WHEN N'토론' THEN 5 ELSE 6 END, a.round_no`),
   ]);
   const h = head.recordset[0];
   if (!h) return null;
@@ -235,5 +338,30 @@ export async function readConfirmedGrade(enrollmentId: number): Promise<Confirme
       CAST(activity_score AS FLOAT) AS activity, CAST(offline_score AS FLOAT) AS offline, CAST(site_score AS FLOAT) AS site,
       CAST(journal_score AS FLOAT) AS journal, CAST(eval_score AS FLOAT) AS evalScore
     FROM dbo.conf_grades WHERE enrollment_id = @e AND confirmed_at IS NOT NULL`);
+  return r.recordset[0] ?? null;
+}
+
+// ── 과목 참고 자료 (DB 057, 옛 LECT.up_ref_nm) ──────────────
+
+/** 강의실 「참고자료」 — 그 차수 과목의 지금 참고 자료 번호 (없으면 null). 보조 교재는 옛 사이트처럼 학습자에게 주지 않는다 */
+export async function readReferenceFileId(classId: number): Promise<number | null> {
+  const pool = await getPool();
+  const r = await pool.request().input("c", sql.Int, classId).query<{ fileId: number }>(`
+    SELECT f.file_id AS fileId
+    FROM dbo.course_files f JOIN dbo.classes cl ON cl.course_id = f.course_id
+    WHERE cl.class_id = @c AND f.kind = N'참고 자료' AND f.deleted_at IS NULL`);
+  return r.recordset[0]?.fileId ?? null;
+}
+
+/** 참고 자료 내려받기 — 그 과목을 수강(수강 취소 빼고)하는 회원만, 지운 파일 · 보조 교재는 안 됨 */
+export async function readReferenceFile(memberId: number, fileId: number): Promise<{ fileName: string; data: Buffer } | null> {
+  const pool = await getPool();
+  const r = await pool.request().input("m", sql.Int, memberId).input("f", sql.Int, fileId).query<{ fileName: string; data: Buffer }>(`
+    SELECT f.file_name AS fileName, f.data
+    FROM dbo.course_files f
+    WHERE f.file_id = @f AND f.kind = N'참고 자료' AND f.deleted_at IS NULL
+      AND EXISTS (
+        SELECT 1 FROM dbo.enrollments e JOIN dbo.classes cl ON cl.class_id = e.class_id
+        WHERE cl.course_id = f.course_id AND e.member_id = @m AND e.status <> N'수강 취소')`);
   return r.recordset[0] ?? null;
 }

@@ -6,6 +6,7 @@ import {
   sampleRegisterData,
   type CartData,
   type CartItem,
+  type RegisterCategoryTab,
   type RegisterCourse,
   type RegisterData,
   type RegisterSemester,
@@ -20,6 +21,7 @@ import {
   readOpenClasses,
   readOpenSemesters,
   type CartClassRow,
+  type OpenClassListRow,
   type OpenClassRow,
   type OpenSemesterRow,
 } from "./db/courses";
@@ -70,7 +72,7 @@ const isClassClosed = (c: OpenClassRow) => c.status === "마감" || (c.capacity 
 /** 실제 금액 — 할인가가 있고 더 싸면 할인가 (관리자 차수 관리 표시와 같다) */
 export const feeOf = (c: { price: number; salePrice: number | null }) => (c.salePrice !== null && c.salePrice < c.price ? c.salePrice : c.price);
 
-function toCourse(c: OpenClassRow, applyStarted: boolean): RegisterCourse {
+function toCourse(c: OpenClassListRow, applyStarted: boolean): RegisterCourse {
   // 수강신청 시작 전인 학기는 일정만 보여 주고 아직 담지 못한다
   if (!applyStarted) {
     return { ...toOpenCourse(c), closed: true, statusLabel: "접수 전" };
@@ -78,7 +80,7 @@ function toCourse(c: OpenClassRow, applyStarted: boolean): RegisterCourse {
   return toOpenCourse(c);
 }
 
-function toOpenCourse(c: OpenClassRow): RegisterCourse {
+function toOpenCourse(c: OpenClassListRow): RegisterCourse {
   const closed = isClassClosed(c);
   const fee = feeOf(c);
   const bachelor = c.bachelorMajors?.trim() ?? "";
@@ -89,7 +91,7 @@ function toOpenCourse(c: OpenClassRow): RegisterCourse {
     semesterKey: `semester-${c.semesterId}`,
     // 같은 학기에 같은 과목이 여러 반이면 반 번호를 붙인다
     name: c.name,
-    category: c.category ?? "기타",
+    categories: c.categories.map((p) => ({ top: `c${p.topId}`, sub: p.subId === null ? null : `c${p.subId}`, badge: p.leaf })),
     majorType: [],
     fee,
     listPrice: c.price,
@@ -97,6 +99,25 @@ function toOpenCourse(c: OpenClassRow): RegisterCourse {
     closed,
     statusLabel: closed ? "마감" : c.status === "마감임박" ? "마감임박" : null,
   };
+}
+
+/**
+ * 과목 구분 탭 — 1차 카테고리, 그 아래 2차 (옛 lectClsList). 지금 받는 과목이 든 것만, 관리자 정렬 순서대로.
+ * 카테고리가 없는 과목은 「전체」에만 보인다.
+ */
+function toCategoryTabs(classes: OpenClassListRow[]): RegisterCategoryTab[] {
+  const tops = new Map<number, { label: string; sort: number; subs: Map<number, { label: string; sort: number }> }>();
+  for (const p of classes.flatMap((c) => c.categories)) {
+    const top = tops.get(p.topId) ?? { label: p.top, sort: p.topSort, subs: new Map() };
+    tops.set(p.topId, top);
+    if (p.subId !== null && p.sub !== null) top.subs.set(p.subId, { label: p.sub, sort: p.subSort ?? 0 });
+  }
+  const ordered = <V extends { label: string; sort: number }>(m: Map<number, V>) =>
+    [...m].sort(([, a], [, b]) => a.sort - b.sort || a.label.localeCompare(b.label, "ko"));
+  return [
+    { key: "all", label: "전체", subs: [] },
+    ...ordered(tops).map(([id, t]) => ({ key: `c${id}`, label: t.label, subs: ordered(t.subs).map(([sid, s]) => ({ key: `c${sid}`, label: s.label })) })),
+  ];
 }
 
 /** 같은 학기 · 같은 과목에 반이 여럿이면 「과목명 2반」처럼 구분한다 */
@@ -115,11 +136,11 @@ const readOpen = unstable_cache(
     const classes = semesters.length ? await readOpenClasses(semesters.map((s) => s.semesterId)) : [];
     return { semesters, classes };
   },
-  ["open-semesters-v1"],
+  ["open-semesters-v2"],
   { revalidate: CACHE_SECONDS, tags: ["courses"] },
 );
 
-async function loadOpen(): Promise<{ semesters: OpenSemesterRow[]; classes: OpenClassRow[] } | null> {
+async function loadOpen(): Promise<{ semesters: OpenSemesterRow[]; classes: OpenClassListRow[] } | null> {
   // 빌드 중에는 DB 를 부르지 않는다 (src/lib/site.ts 와 같은 이유)
   if (process.env.NEXT_PHASE === PHASE_PRODUCTION_BUILD || !isDbConfigured()) return null;
   try {
@@ -145,12 +166,11 @@ export async function getRegisterData(): Promise<RegisterData> {
     open.classes,
     open.classes.map((c) => toCourse(c, started.has(c.semesterId))),
   );
-  const categories = [...new Set(courses.map((c) => c.category))];
   return {
     source: "db",
     semesters: open.semesters.map(toSemester),
     courses,
-    categoryTabs: [{ key: "all", label: "전체" }, ...categories.map((c) => ({ key: c, label: c }))],
+    categoryTabs: toCategoryTabs(open.classes),
   };
 }
 

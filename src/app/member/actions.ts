@@ -9,19 +9,21 @@ import {
   isDuplicateKey,
   isLoginIdTaken,
   recordMemberLogin,
+  startMemberSession,
   getMemberStatus,
   upgradeMemberPasswordHash,
 } from "@/lib/db/members";
 import { checkSignupCouponCode } from "@/lib/db/coupons";
 import { touchMemberPc } from "@/lib/db/pcRegistrations";
 import { COUPON_CODE_PATTERN, normalizeCouponCode } from "@/lib/coupons";
-import { couponLockedMinutes, noteCouponFailure } from "@/lib/couponThrottle";
+import { couponLockedMinutes, lookupLockedMinutes, noteCouponFailure, noteLookup } from "@/lib/couponThrottle";
 import { clearFailures, lockedMinutes, recordFailure } from "@/lib/loginThrottle";
-import { createMemberSession, getCurrentMember } from "@/lib/memberAuth";
+import { createMemberSession } from "@/lib/memberAuth";
 import { trustedIp } from "@/lib/ip";
 import { safeSamePath } from "@/lib/safePath";
 import { ensureDeviceId } from "@/lib/memberDevice";
 import { hashPassword, needsRehash, passwordVersion, verifyPassword } from "@/lib/password";
+import { readMemberExtra } from "@/lib/memberExtra";
 import {
   EDUCATION_LEVELS,
   INTEREST_AREAS,
@@ -89,7 +91,8 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   if (!password) return { error: "비밀번호를 입력해 주세요.", id };
   if (!isDbConfigured()) return { error: NOT_READY, id };
   // 쿠폰번호 · 공개 조회 잠금 칸(~coupon|… · ~coupon-m|… · ~coupon-lookup-…)을 로그인 실패로 일부러 채우지 못하게, 그 모양 아이디는 기록 없이 돌려보낸다(회원 아이디는 이렇게 시작할 수 없다)
-  if (id.toLowerCase().startsWith("~coupon")) return { error: LOGIN_FAILED, id };
+  // DB 는 「～」 같은 닮은 글자 · 드문 한자를 같은 것(없는 글자)으로 보므로, 등록할 수 있는 글자(영문 · 숫자 · _ . -)로 시작하지 않는 아이디를 모두 거절한다
+  if (!/^[A-Za-z0-9_.-]/.test(id)) return { error: LOGIN_FAILED, id };
 
   const ip = await clientIp();
   let locked;
@@ -153,12 +156,16 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
     }
   }
 
+  // 지금 로그인한 곳 하나만 남긴다 (DB 065 — 옛 login_run.asp 의 session_id) — 앞서 로그인한 다른 컴퓨터는 다음 화면에서 끊긴다
+  const sessionKey = crypto.randomUUID();
   try {
+    await startMemberSession(member.memberId, sessionKey);
     await createMemberSession({
       memberId: member.memberId,
       loginId: member.loginId,
       name: member.name,
       passwordVersion: passwordVersion(hashForSession),
+      sessionKey,
     });
   } catch (err) {
     // 대개 SESSION_SECRET 설정 문제 — 서버 로그에 원인이 남는다.
@@ -185,20 +192,7 @@ export async function login(_prev: LoginState, formData: FormData): Promise<Logi
   redirect(pcFull ? `/my-page/pc?full=1&next=${encodeURIComponent(next)}` : next);
 }
 
-/**
- * 머리말(로그인 · 회원가입 자리)이 지금 로그인 상태를 묻는 곳. 홈페이지 화면은 미리 만들어 둔 정적 화면이라
- * 화면 안에서 쿠키를 읽지 않고, 브라우저가 따로 묻는다. DB 가 잠깐 안 되면 로그아웃 상태로 보인다.
- */
-export async function currentMember(): Promise<{ name: string; loginId: string } | null> {
-  try {
-    const member = await getCurrentMember();
-    return member ? { name: member.name, loginId: member.loginId } : null;
-  } catch (err) {
-    console.error("로그인 상태 확인 실패", errorSummary(err));
-    return null;
-  }
-}
-
+// 머리말이 로그인 상태를 묻는 곳은 src/app/member/session/route.ts (쿠키를 새로 구워도 화면을 다시 그리지 않게)
 // 로그아웃은 서버 액션이 아니라 src/app/member/logout/route.ts (화면을 다시 그리지 않게)
 
 // ── 회원가입 ────────────────────────────────────────────
@@ -319,9 +313,12 @@ export async function signup(_prev: SignupState, formData: FormData): Promise<Si
   if (email.length > 100) return fail("이메일 주소가 너무 길어요.", "userEmail");
 
   const education = EDUCATION_LEVELS.find((e) => e.value === formData.get("educationLevel"));
-  if (!education) return fail("최종학력을 골라 주세요.", "schoolName");
+  if (!education) return fail("최종학력을 골라 주세요.", "educationLevel");
   const schoolName = text(formData, "schoolName", 100);
   if (!schoolName) return fail("학교명을 입력해 주세요.", "schoolName");
+
+  const extra = readMemberExtra((key) => formData.get(key));
+  if ("error" in extra) return fail(extra.error, extra.field);
 
   const interest = INTEREST_AREAS.find((i) => i.value === formData.get("interestArea"));
   const joinPaths = formData
@@ -352,8 +349,16 @@ export async function signup(_prev: SignupState, formData: FormData): Promise<Si
     }
   }
 
-  let created: { memberId: number; couponName: string | null };
+  let created: { memberId: number | null; couponName: string | null };
+  const joinIp = trustedIp(await headers());
   try {
+    // 번호를 바꿔 가며 「가입한 번호인지」 알아내지 못하게 — 이미 있는 번호로 10분에 5번 막히면 그 접속 주소는 10분 쉰다
+    // (세는 기록이 안 될 때는 가입을 막지 않는다 — 쿠폰 확인과 같음)
+    const wait = await lookupLockedMinutes("join", joinIp).catch((err) => {
+      console.error("가입 잠금 확인 실패", errorSummary(err));
+      return 0;
+    });
+    if (wait > 0) return fail(`이 인터넷 주소에서 가입 시도가 많아 잠시 멈췄어요. ${wait}분 뒤 다시 시도해 주세요.`, "phoneMiddle");
     if (await isLoginIdTaken(loginId)) return fail("이미 쓰고 있는 아이디예요. 다른 아이디를 입력해 주세요.", "userId");
     created = await createMember({
       loginId,
@@ -370,6 +375,7 @@ export async function signup(_prev: SignupState, formData: FormData): Promise<Si
       educationLevel: education.label,
       schoolName,
       major: text(formData, "major", 100) || null,
+      ...extra.value,
       interestArea: interest?.label ?? null,
       // 보기글 「포스터(길거리, 버스, 지하철)」에 쉼표가 있어서 「 / 」로 잇는다
       joinPaths: joinPaths.length ? [...new Set(joinPaths)].join(" / ") : null,
@@ -380,6 +386,10 @@ export async function signup(_prev: SignupState, formData: FormData): Promise<Si
       privacyOptionalAgree: formData.get("consentPrivacyOptional") === "1",
       marketingAgree: formData.get("consentMarketing") === "1",
     });
+    if (created.memberId === null) {
+      await noteLookup("join", joinIp).catch((err) => console.error("가입 시도 기록 실패", errorSummary(err)));
+      return fail("이미 등록된 정보가 있습니다. 가입하신 아이디가 있는지 「아이디 찾기」에서 확인해 주세요. (휴대폰 번호 하나로 한 계정만 만들 수 있어요)", "phoneMiddle");
+    }
   } catch (err) {
     if (isDuplicateKey(err)) return fail("이미 쓰고 있는 아이디예요. 다른 아이디를 입력해 주세요.", "userId");
     console.error("회원가입 실패", errorSummary(err));

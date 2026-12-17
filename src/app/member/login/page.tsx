@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import LoginForms from "@/components/member/LoginForms";
+import { previewScreens } from "@/lib/previewScreens";
 
 export const metadata: Metadata = { title: "로그인" };
 
@@ -13,7 +14,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="wrapper">
       <div className="container member-page">
         <h1 className="member-title">로그인</h1>
-        <LoginForms next={typeof next === "string" ? next : undefined} />
+        <LoginForms next={typeof next === "string" ? next : undefined} preview={previewScreens()} />
 
         <div className="member-links">
           <Link href="/member/signup" className="ds-btn ds-btn--secondary ds-btn--lg">

@@ -68,7 +68,7 @@ const sections: { title: string; links: NavLink[] }[] = [
       { label: "결제내역/환불요청", href: "/my-page/payments/refund" },
       { label: "개인정보", href: "/my-page/profile" },
       { label: "증명서발급", href: "/my-page/certificates" },
-      { label: "공결신청", href: "/my-page/exceptions/absence" },
+      { label: "공결신청", href: "/my-page/absence" },
     ],
   },
   {
@@ -80,6 +80,7 @@ const sections: { title: string; links: NavLink[] }[] = [
       { label: "학습 게시판", href: "/my-page/study-board" },
       { label: "설문조사", href: "/my-page/surveys" },
       { label: "각종 예외 신청", href: "/my-page/exceptions" },
+      { label: "공결 신청", href: "/my-page/absence" },
       { label: "성적 이의신청", href: "/my-page/appeals" },
       { label: "학습자 PC 등록", href: "/my-page/pc" },
       { label: "내 정보 수정", href: "/my-page/profile" },

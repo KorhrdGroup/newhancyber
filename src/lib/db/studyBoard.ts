@@ -6,7 +6,8 @@ import { getPool, sql } from "./client";
  * 교강사 사이트가 쓰고(dbo.board_posts · board_post_files, LMS src/lib/db/boards.ts), 홈페이지는 읽기 · 조회수만.
  * 학습자에게 보이는 글: 지우지 않았고, 대상(target)이 비었거나 「모두」 · 「학습자」이며,
  *   - 차수(class_id)가 있으면 그 회원이 수강(수강 취소 빼고)하는 차수,
- *   - 차수가 없으면 과목(course_id)이 비었거나 그 회원이 수강하는 과목.
+ *   - 차수가 없고 학기(semester_id, DB 051)가 있으면 「학기 전체」 글 — 그 학기 차수를 하나라도 수강(옛 STD_BBS.lect_seme_mas_idx),
+ *   - 둘 다 없으면 과목(course_id)이 비었거나 그 회원이 수강하는 과목.
  * 첨부는 kind 「첨부」만, 같은 조건을 거친 글의 것만 내려준다.
  */
 
@@ -22,14 +23,22 @@ const VISIBLE = `
   AND (p.target IS NULL OR p.target IN (N'모두', N'학습자'))
   AND (
     (p.class_id IS NOT NULL AND EXISTS (SELECT 1 FROM dbo.enrollments e WHERE e.member_id = @m AND e.class_id = p.class_id AND e.status <> N'수강 취소'))
-    OR (p.class_id IS NULL AND (p.course_id IS NULL OR EXISTS (
+    OR (p.class_id IS NULL AND p.semester_id IS NOT NULL AND EXISTS (
+      SELECT 1 FROM dbo.enrollments e JOIN dbo.classes c ON c.class_id = e.class_id
+      WHERE e.member_id = @m AND e.status <> N'수강 취소' AND c.semester_id = p.semester_id))
+    OR (p.class_id IS NULL AND p.semester_id IS NULL AND (p.course_id IS NULL OR EXISTS (
       SELECT 1 FROM dbo.enrollments e JOIN dbo.classes c ON c.class_id = e.class_id
       WHERE e.member_id = @m AND e.status <> N'수강 취소' AND c.course_id = p.course_id))))`;
 
 const JOINS = `
   LEFT JOIN dbo.classes cl ON cl.class_id = p.class_id
-  LEFT JOIN dbo.semesters se ON se.semester_id = cl.semester_id
+  -- 학기 = 차수의 학기, 차수가 없으면 글의 학기(DB 051 「학기 전체」 글)
+  LEFT JOIN dbo.semesters se ON se.semester_id = COALESCE(cl.semester_id, p.semester_id)
   LEFT JOIN dbo.courses co ON co.course_id = COALESCE(cl.course_id, p.course_id)`;
+
+/** 과목 칸 — 「과목 1반」, 과목만 있으면 과목 이름, 학기만 있으면 「모든 반」(그 학기 모든 반 글 — 학기 고르기의 「학기 전체」와 겹치지 않게) */
+const COURSE_LABEL = `CASE WHEN cl.class_id IS NOT NULL THEN co.name + N' ' + CAST(cl.class_no AS NVARCHAR(5)) + N'반'
+    WHEN co.course_id IS NULL AND p.semester_id IS NOT NULL THEN N'모든 반' ELSE co.name END`;
 
 export interface StudyClassOption {
   classId: number;
@@ -90,13 +99,15 @@ export async function listStudyPosts(f: StudyListFilter): Promise<{ rows: StudyL
   const WHERE = `
     FROM dbo.board_posts p ${JOINS}
     WHERE p.board_code = @code AND ${VISIBLE}
-      AND (@sem IS NULL OR cl.semester_id = @sem)
-      AND (@cls IS NULL OR p.class_id = @cls)
+      AND (@sem IS NULL OR se.semester_id = @sem)
+      -- 과목(차수)으로 거르면 그 차수 글 + 그 차수 학기의 「학기 전체」 글
+      AND (@cls IS NULL OR p.class_id = @cls
+        OR (p.class_id IS NULL AND p.semester_id IS NOT NULL AND p.semester_id = (SELECT c2.semester_id FROM dbo.classes c2 WHERE c2.class_id = @cls)))
       AND (@like IS NULL OR (@content = 0 AND p.title LIKE @like) OR (@content = 1 AND p.content LIKE @like))`;
   const [rows, count] = await Promise.all([
     req().query<StudyListRow>(`
       SELECT p.post_id AS postId, p.title, CAST(ISNULL(p.is_pinned, 0) AS BIT) AS isPinned, se.name AS semester,
-        CASE WHEN cl.class_id IS NULL THEN co.name ELSE co.name + N' ' + CAST(cl.class_no AS NVARCHAR(5)) + N'반' END AS course,
+        ${COURSE_LABEL} AS course,
         ${DOT("p.created_at")} AS createdAt,
         (SELECT COUNT(*) FROM dbo.board_post_files f WHERE f.post_id = p.post_id AND f.is_deleted = 0 AND f.kind = N'첨부') AS fileCount
       ${WHERE}
@@ -124,15 +135,15 @@ export interface StudyPostDetail {
 }
 
 /** 글 하나 — 이 회원에게 보이지 않거나 학습 게시판 글이 아니면 null. 보이면 조회수를 올린다 */
-export async function readStudyPost(memberId: number, postId: number): Promise<StudyPostDetail | null> {
+export async function readStudyPost(memberId: number, postId: number, count = true): Promise<StudyPostDetail | null> {
   const pool = await getPool();
   const r = await pool.request().input("m", sql.Int, memberId).input("id", sql.Int, postId).query(`
     DECLARE @code NVARCHAR(20) = (SELECT p.board_code FROM dbo.board_posts p
       WHERE p.post_id = @id AND p.board_code IN (N'study_notice', N'study_data') AND ${VISIBLE});
-    IF @code IS NOT NULL UPDATE dbo.board_posts SET view_count = view_count + 1 WHERE post_id = @id;
+    ${count ? "IF @code IS NOT NULL" : "IF 1 = 0"} UPDATE dbo.board_posts SET view_count = view_count + 1 WHERE post_id = @id;
 
     SELECT p.post_id AS postId, p.board_code AS code, p.title, p.content, se.name AS semester,
-      CASE WHEN cl.class_id IS NULL THEN co.name ELSE co.name + N' ' + CAST(cl.class_no AS NVARCHAR(5)) + N'반' END AS course,
+      ${COURSE_LABEL} AS course,
       CASE p.author_type WHEN N'teacher' THEN ISNULL(t.name + N' 교강사', N'교강사') ELSE N'운영팀' END AS author,
       ${DOT("p.created_at")} AS createdAt, p.view_count AS viewCount
     FROM dbo.board_posts p ${JOINS}

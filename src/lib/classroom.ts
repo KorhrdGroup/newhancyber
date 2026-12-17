@@ -20,16 +20,19 @@ import {
   readAssessments,
   readConfirmedGrade,
   readEnrollments,
+  readReferenceFileId,
   readSyllabus,
   type AssessmentRow,
   type ConfirmedGradeRow,
   type EnrollmentRow,
 } from "./db/classroom";
 import { readLessonSummaries } from "./db/lessons";
+import { readAppealWindow, readExamResultHead, readExamResultQuestions, RESULT_KINDS, type AppealWindow, type ExamResultHead, type ExamResultQuestion } from "./db/examResult";
 import { readCourseSurvey, surveyGatesGrade, type CourseSurvey } from "./db/surveys";
 import { isDbConfigured } from "./db/client";
-import { getCurrentMember } from "./memberAuth";
+import { getCurrentMember, isAdminViewing } from "./memberAuth";
 import { weekEnded } from "./weeks";
+import { appealRange } from "./annualSchedule";
 
 /**
  * 나의 강의실 화면 데이터 — 로그인한 회원의 수강(Azure DB)을 화면 모양(classroomData.ts 의 타입)으로. DB 설정이 없으면 샘플.
@@ -53,6 +56,8 @@ export interface CourseRoomData {
   /** DB — 출석 합계 */
   attendSummary: AttendSummary | null;
   assessments: Assessment[];
+  /** 과목 참고 자료 파일 번호 (DB 057) — 없으면 null */
+  referenceFileId: number | null;
 }
 
 const KIND_TYPE: Record<string, AssessmentType> = {
@@ -65,7 +70,7 @@ const KIND_TYPE: Record<string, AssessmentType> = {
 };
 
 
-/** 성적 항목 — 성적 기준(class_grading)의 비율이 있고 점수가 있는 것만 */
+/** 성적 항목 — 성적 기준(수강의 enrollment_grading, DB 047)의 비율이 있고 점수가 있는 것만 */
 function gradeItems(e: EnrollmentRow): GradeItem[] {
   const pairs: [string, number | null, number | null][] = [
     ["중간고사", e.wMid, e.midScore],
@@ -78,6 +83,24 @@ function gradeItems(e: EnrollmentRow): GradeItem[] {
   return pairs
     .filter(([, w, s]) => (w ?? 0) > 0 && s !== null)
     .map(([label, w, s]) => ({ label, weight: w ?? 0, score: Math.round((s ?? 0) * 10) / 10 }));
+}
+
+/** 실습 일정 — 관리자가 넣은 칸만 (DB 036) */
+function practiceSchedule(
+  e: Pick<
+    EnrollmentRow,
+    "practiceOtAt" | "practiceMidEvalAt" | "practiceFinalEvalAt" | "practiceJournalStart" | "practiceJournalEnd" | "practicePeriodStart" | "practicePeriodEnd"
+  >,
+): { label: string; value: string }[] {
+  const range = (a: string | null, b: string | null) => (a && b ? `${a} ~ ${b}` : null);
+  const rows: [string, string | null][] = [
+    ["OT", e.practiceOtAt],
+    ["중간 평가회", e.practiceMidEvalAt],
+    ["최종 평가회", e.practiceFinalEvalAt],
+    ["실습일지 제출", range(e.practiceJournalStart, e.practiceJournalEnd)],
+    ["실습 인정 기간", range(e.practicePeriodStart, e.practicePeriodEnd)],
+  ];
+  return rows.filter((r): r is [string, string] => r[1] !== null).map(([label, value]) => ({ label, value }));
 }
 
 function toCourse(e: EnrollmentRow): Course {
@@ -99,6 +122,7 @@ function toCourse(e: EnrollmentRow): Course {
     degreeTiming: e.degreeApplyDate ? `${e.degreeApplyDate} 신청` : "-",
     isPractice: e.isPractice,
     practiceDocsDone: e.practiceDocsDone,
+    practiceSchedule: e.isPractice ? practiceSchedule(e) : undefined,
     status: e.status,
     grade:
       finished && e.totalScore !== null
@@ -113,7 +137,8 @@ function toAssessment(a: AssessmentRow): Assessment {
     id: String(a.assessmentId),
     type: KIND_TYPE[a.kind] ?? "assignment",
     round: a.roundNo,
-    title: a.title,
+    // 추가 시험이 부여되면 제목 뒤에 붙여 기간이 추가 시험 기간임을 알린다 (DB 042)
+    title: a.isRetest ? `${a.title} (추가 시험)` : a.title,
     start: a.openAt ?? "-",
     end: a.closeAt ?? "-",
     status: done ? "참여 완료" : a.phase === "before" ? "기간 전" : a.phase === "closed" ? "기간 종료" : "참여 전",
@@ -151,6 +176,7 @@ export async function getMyCourseRoom(courseId: string, mode: "study" | "review"
       attendance: getAttendance(course.id),
       attendSummary: null,
       assessments: getAssessments(course.id),
+      referenceFileId: null,
     };
   }
   const classId = Number(courseId);
@@ -159,9 +185,10 @@ export async function getMyCourseRoom(courseId: string, mode: "study" | "review"
   const e = (await readEnrollments(member.memberId, classId))[0];
   if (!e) notFound();
   await settleExams(member.memberId, classId);
-  const [summaries, assessmentRows] = await Promise.all([
+  const [summaries, assessmentRows, referenceFileId] = await Promise.all([
     e.contentId ? readLessonSummaries(e.enrollmentId) : Promise.resolve([]),
     readAssessments(classId, e.enrollmentId),
+    readReferenceFileId(classId),
   ]);
   // 차시 상태 — 학습 기록(lesson_progress, 80% 시청 = 완료)으로. 수강 대기(개강 전) · 열리기 전은 예정, 영상이 없는 차시는 준비 중(학습 가능 대신)
   const lessons: Lesson[] = summaries.map((l) => {
@@ -184,6 +211,8 @@ export async function getMyCourseRoom(courseId: string, mode: "study" | "review"
       studied: Math.round(l.watchedSeconds / 60),
       status,
       openDate: l.opensOn,
+      endDate: l.endsOn,
+      ended: l.isEnded,
     };
   });
   return {
@@ -192,6 +221,7 @@ export async function getMyCourseRoom(courseId: string, mode: "study" | "review"
     attendance: null,
     attendSummary: { attend: e.attendCount, absent: e.absentCount, total: e.totalSessions },
     assessments: assessmentRows.map(toAssessment),
+    referenceFileId,
   };
 }
 
@@ -201,7 +231,7 @@ export async function getMyCourseRoom(courseId: string, mode: "study" | "review"
  */
 async function settleExams(memberId: number, classId: number): Promise<void> {
   try {
-    await finalizeExpiredExams(memberId, classId);
+    if (!(await isAdminViewing())) await finalizeExpiredExams(memberId, classId);
   } catch (err) {
     console.error("시간 지난 시험 마무리 실패", err instanceof Error ? err.message : String(err));
   }
@@ -212,6 +242,9 @@ async function settleExams(memberId: number, classId: number): Promise<void> {
 /** 평가 종류 → 화면 종류 · 이름 (팝업 주소 /popup/exam/{과목}/{midterm|final|quiz} · /popup/assessments/{과목}/{type}) */
 export const KIND_TO_TYPE = KIND_TYPE;
 
+/** 주소의 번호가 DB INT 번호가 될 수 있나 — 범위를 넘으면 mssql 이 오류를 던지니 404 로 */
+const dbId = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 2147483647;
+
 /**
  * 시험 · 과제 팝업이 여는 평가 — 주소의 과목(차수 번호)과 ?a=평가 번호. 로그인한 회원 자신의 수강 · 그 차수의 평가가 아니면 404.
  * DB 설정이 없으면 null (샘플 화면).
@@ -220,7 +253,7 @@ export async function getMyAssessment(courseId: string, a: string | string[] | u
   if (!isDbConfigured()) return null;
   const classId = Number(courseId);
   const assessmentId = Number(Array.isArray(a) ? a[0] : a);
-  if (!Number.isSafeInteger(classId) || classId <= 0 || !Number.isSafeInteger(assessmentId) || assessmentId <= 0) notFound();
+  if (!dbId(classId) || !dbId(assessmentId)) notFound();
   const member = await requireMember(next);
   await settleExams(member.memberId, classId);
   const la = await readLearnerAssessment(member.memberId, classId, assessmentId);
@@ -240,7 +273,7 @@ export function blockedReason(la: LearnerAssessment): string | null {
 
 const classIdOf = (courseId: string) => {
   const classId = Number(courseId);
-  if (!Number.isSafeInteger(classId) || classId <= 0) notFound();
+  if (!dbId(classId)) notFound();
   return classId;
 };
 
@@ -264,9 +297,13 @@ export interface MyGrade {
   attend: AttendSummary;
   /** 채점이 끝난 평가 (최종 성적 전) */
   scored: Assessment[];
+  /** 학기 이의신청 기간 — 안이면 채점 끝난 시험 · 퀴즈의 「답안 보기」(정답 · 해설)를 연다 (옛 gradeResult.asp) */
+  appeal: AppealWindow | null;
+  /** 「답안 보기」를 열 평가 번호 — 시험 · 퀴즈 · 채점 완료 · 마감 지남 · 이의신청 기간 안 */
+  resultIds: string[];
 }
 
-/** LMS 이론 기본 반영 비율 (성적 기준이 없는 차수 — newhancyber-lms src/lib/gradeReport.ts DEFAULT_THEORY_WEIGHTS) */
+/** LMS 이론 기본 반영 비율 (성적 기준이 없을 때 — gradingCriteria.ts DEFAULT_THEORY_GRADING) */
 const DEFAULT_WEIGHTS = { attend: 20, mid: 30, final: 40, homework: 10, quiz: 0, discussion: 0, activity: 0 };
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -284,16 +321,20 @@ function reflectedItems(e: EnrollmentRow, conf: ConfirmedGradeRow | null): MyGra
     discussion: e.wDiscussion ?? DEFAULT_WEIGHTS.discussion,
     activity: e.wActivity ?? DEFAULT_WEIGHTS.activity,
   };
-  if (conf?.kind === "실습") {
-    const practice: [string, number | null][] = [
-      ["오프라인 출석", conf.offline],
-      ["출석", conf.attend],
-      ["현장 평가", conf.site],
-      ["실습 일지", conf.journal],
-      ["과제", conf.homework],
-      ["평가", conf.evalScore],
+  // 실습 — 과목 성적 기준(수강 복사본)의 6칸, 확정 성적이 있으면 그 반영 점수, 없으면 원점수 × 비율 (관리자 실습 성적 보고와 같은 식)
+  if (e.isPractice) {
+    const pc = conf?.kind === "실습" ? conf : null;
+    const practice: [string, number, number | null, number | null][] = [
+      ["출석", e.wAttend ?? 0, pc?.attend ?? null, e.progress],
+      ["오프라인 출석", e.wOffline ?? 0, pc?.offline ?? null, e.offlineScore],
+      ["과제", e.wHomework ?? 0, pc?.homework ?? null, e.homeworkScore],
+      ["현장방문", e.wSite ?? 0, pc?.site ?? null, e.siteScore],
+      ["실습일지", e.wJournal ?? 0, pc?.journal ?? null, e.journalScore],
+      ["실습평가", e.wEval ?? 0, pc?.evalScore ?? null, e.evalScore],
     ];
-    return practice.filter(([, s]) => s !== null).map(([label, s]) => ({ label, weight: null, score: r2(s ?? 0) }));
+    return practice
+      .filter(([, weight]) => weight > 0)
+      .map(([label, weight, confirmed, raw]) => ({ label, weight, score: r2(confirmed ?? ((raw ?? 0) * weight) / 100) }));
   }
   const rows: [string, number, number | null, number | null][] = [
     ["출석", w.attend, conf?.attend ?? null, e.progress],
@@ -317,10 +358,11 @@ export async function getMyGrade(courseId: string): Promise<MyGrade | null> {
   const [e] = await readEnrollments(member.memberId, classId);
   if (!e) notFound();
   await settleExams(member.memberId, classId);
-  const [survey, rows, conf] = await Promise.all([
+  const [survey, rows, conf, appeal] = await Promise.all([
     readCourseSurvey(member.memberId, classId),
     readAssessments(classId, e.enrollmentId),
     readConfirmedGrade(e.enrollmentId),
+    readAppealWindow(classId),
   ]);
   if (!survey) notFound();
   return {
@@ -330,7 +372,43 @@ export async function getMyGrade(courseId: string): Promise<MyGrade | null> {
     items: reflectedItems(e, conf),
     attend: { attend: e.attendCount, absent: e.absentCount, total: e.totalSessions },
     scored: rows.map(toAssessment).filter((a) => a.score !== undefined),
+    appeal,
+    resultIds: appeal?.appealOpen
+      ? rows.filter((r) => RESULT_KINDS.some((k) => k === r.kind) && r.submissionStatus === "채점 완료" && r.phase === "closed").map((r) => String(r.assessmentId))
+      : [],
   };
+}
+
+export type MyExamResult =
+  | { course: Course; head: ExamResultHead; confirmed: boolean; blocked: string; needSurvey: boolean }
+  | { course: Course; head: ExamResultHead; confirmed: boolean; blocked: null; needSurvey: false; questions: ExamResultQuestion[] };
+
+/**
+ * 시험 · 퀴즈 내 답안 보기 (옛 popQuizRs · popMidRs · popFinalRs) — 내 수강 · 그 차수의 시험 · 퀴즈만.
+ * 정답 · 해설은 채점이 끝났고, 시험 마감이 지났고, 오늘(한국 날짜)이 이의신청 기간 안일 때만. 아니면 까닭만.
+ * 성적 보기처럼 강의 평가가 남았으면 점수 대신 평가 안내.
+ */
+export async function getMyExamResult(courseId: string, assessmentId: string): Promise<MyExamResult | null> {
+  if (!isDbConfigured()) return null;
+  const classId = classIdOf(courseId);
+  const aid = Number(assessmentId);
+  if (!/^\d{1,9}$/.test(assessmentId) || !Number.isSafeInteger(aid) || aid <= 0) notFound();
+  const member = await requireMember(`/popup/exam-result/${classId}/${aid}`);
+  const [e] = await readEnrollments(member.memberId, classId);
+  if (!e) notFound();
+  const [head, survey] = await Promise.all([readExamResultHead(classId, e.enrollmentId, aid), readCourseSurvey(member.memberId, classId)]);
+  if (!head || !survey) notFound();
+  const course = toCourse(e);
+  const confirmed = e.gradeConfirmed;
+  const block = (blocked: string, needSurvey = false): MyExamResult => ({ course, head, confirmed, blocked, needSurvey });
+  if (surveyGatesGrade(survey)) return block("강의 평가를 마쳐야 성적과 답안을 볼 수 있어요. 강의 평가는 이름 없이 모아서 강의를 고치는 데만 씁니다.", true);
+  if (head.status !== "채점 완료" || head.submissionId === null) return block("채점이 끝난 뒤 이의신청 기간에 볼 수 있어요.");
+  if (!head.closed) return block("시험 기간이 끝난 뒤 이의신청 기간에 볼 수 있어요.");
+  if (!head.appealOpen) {
+    const when = head.appealStart && head.appealEnd ? ` (${head.appealStart.replaceAll("-", ".")} ~ ${head.appealEnd.replaceAll("-", ".")})` : "";
+    return block(`정답 · 해설은 이의신청 기간${when}에만 볼 수 있어요.`);
+  }
+  return { course, head, confirmed, blocked: null, needSurvey: false, questions: await readExamResultQuestions(aid, head.submissionId) };
 }
 
 export interface MyAttendanceWeek {
@@ -395,21 +473,34 @@ const lines = (text: string | null) =>
     .map((s) => s.replace(/^\s*[-·•*\d.)]+\s*/, "").trim())
     .filter(Boolean);
 
+/** 회차를 늘 붙이는 평가 (과제 1 · 퀴즈 1 …) */
+const ROUND_KINDS = new Set(["과제", "퀴즈"]);
+
 /** 강의계획서 — 과목 안내라 로그인 없이 본다 (장바구니 · 수강신청에서도 연다). DB 설정이 없으면 null (샘플) */
 export async function getClassSyllabus(courseId: string): Promise<Syllabus | null> {
   if (!isDbConfigured()) return null;
   const data = await readSyllabus(classIdOf(courseId));
   if (!data) notFound();
   const { head: h, periods, lessons } = data;
-  const weights: [string, number | null][] = [
-    ["출석", h.wAttend ?? DEFAULT_WEIGHTS.attend],
-    ["중간고사", h.wMid ?? DEFAULT_WEIGHTS.mid],
-    ["기말고사", h.wFinal ?? DEFAULT_WEIGHTS.final],
-    ["과제", h.wHomework ?? DEFAULT_WEIGHTS.homework],
-    ["퀴즈", h.wQuiz],
-    ["토론", h.wDiscussion],
-    ["학습심화활동", h.wActivity],
-  ];
+  // 과목 성적 기준 (DB 047 — 옛 LECT_SC). 실습 과목은 실습 칸
+  const weights: [string, number | null][] = h.isPractice
+    ? [
+        ["출석", h.wAttend],
+        ["오프라인 출석", h.wOffline],
+        ["과제", h.wHomework],
+        ["현장방문", h.wSite],
+        ["실습일지", h.wJournal],
+        ["실습평가", h.wEval],
+      ]
+    : [
+        ["출석", h.wAttend ?? DEFAULT_WEIGHTS.attend],
+        ["중간고사", h.wMid ?? DEFAULT_WEIGHTS.mid],
+        ["기말고사", h.wFinal ?? DEFAULT_WEIGHTS.final],
+        ["과제", h.wHomework ?? DEFAULT_WEIGHTS.homework],
+        ["퀴즈", h.wQuiz],
+        ["토론", h.wDiscussion],
+        ["학습심화활동", h.wActivity],
+      ];
   const weekMap = new Map<number, string[]>();
   for (const l of lessons) weekMap.set(l.weekNo, [...(weekMap.get(l.weekNo) ?? []), l.title]);
   return {
@@ -420,15 +511,30 @@ export async function getClassSyllabus(courseId: string): Promise<Syllabus | nul
       { label: "차수", value: `${h.semester} · ${h.classNo}반` },
       { label: "수강 기간", value: `${h.studyStart} ~ ${h.studyEnd}` },
       { label: "교강사", value: h.teacherName ?? "-" },
+      ...(h.isPractice && h.practiceType ? [{ label: "실습 구분", value: h.practiceType }] : []),
+      ...(h.bachelorMajors?.trim() ? [{ label: "관련 전공 (학사)", value: h.bachelorMajors.trim() }] : []),
+      ...(h.associateMajors?.trim() ? [{ label: "관련 전공 (전문학사)", value: h.associateMajors.trim() }] : []),
     ],
+    notOpen: !h.isOpen,
     intro: plainText(h.intro),
+    introHtml: h.introHtml ?? undefined,
     goals: lines(h.goal),
-    periods: periods.map((p) => ({
-      label: p.kind === "과제" ? `과제 ${p.roundNo}` : p.roundNo > 1 ? `${p.kind} ${p.roundNo}` : p.kind,
-      value: p.openAt || p.closeAt ? `${p.openAt ?? ""} ~ ${p.closeAt ?? ""}` : "추후 안내",
-    })),
+    goalHtml: h.goalHtml ?? undefined,
+    practice: h.isPractice ? practiceSchedule(h) : [],
+    periods: [
+      ...periods.map((p) => ({
+        label: ROUND_KINDS.has(p.kind) ? `${p.kind} ${p.roundNo}` : p.roundNo > 1 ? `${p.kind} ${p.roundNo}` : p.kind,
+        value: p.openAt || p.closeAt ? `${p.openAt ?? ""} ~ ${p.closeAt ?? ""}` : "추후 안내",
+      })),
+      // 이의신청은 일반 과목만 (옛 study_plan.asp · appealList.asp) — 학기에 정한 날짜가 없으면 연간 학사일정과 같은 자동 날짜
+      ...(h.isPractice ? [] : [{ label: "성적 이의신청", value: appealRange(h.appealStart, h.appealEnd, h.studyStartYmd).replace(/-/g, ".") }]),
+    ],
     criteria: weights.filter(([, w]) => (w ?? 0) > 0).map(([label, w]) => ({ label, weight: w ?? 0, note: "" })),
     weeks: [...weekMap.entries()].sort(([a], [b]) => a - b).map(([week, titles]) => ({ week, topic: titles[0] ?? "", lessons: titles })),
-    instructor: { name: h.teacherName ?? "-", career: lines(h.teacherIntro).slice(0, 10) },
+    instructor: {
+      name: h.teacherName ?? "-",
+      career: lines(h.teacherIntro).slice(0, 10),
+      photo: h.teacherPhotoVersion ? `/popup/syllabus/${h.classId}/photo?v=${encodeURIComponent(h.teacherPhotoVersion)}` : undefined,
+    },
   };
 }

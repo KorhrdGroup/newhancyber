@@ -100,8 +100,9 @@ export interface RegisterCourse {
   /** 이 과목이 열리는 학기 (RegisterSemester.key). 샘플은 "*" = 모든 학기 */
   semesterKey: string;
   name: string;
-  /** 과목 구분 탭 열쇠 · 이름 */
-  category: string;
+  /** 든 카테고리 — top · sub 는 과목 구분 탭 열쇠, badge 는 그 줄의 3차 이름(전필 · 전선 · 교양) */
+  categories: { top: string; sub: string | null; badge: string | null }[];
+  /** 늘 보이는 전공구분 (샘플만 — DB 는 고른 2차 탭의 badge) */
   majorType: string[];
   /** 결제할 금액 (할인가가 있으면 할인가) */
   fee: number;
@@ -114,11 +115,18 @@ export interface RegisterCourse {
   statusLabel: string | null;
 }
 
+/** 과목 구분 탭 — 1차 카테고리와 그 아래 2차 */
+export interface RegisterCategoryTab {
+  key: string;
+  label: string;
+  subs: { key: string; label: string }[];
+}
+
 export interface RegisterData {
   source: "db" | "sample";
   semesters: RegisterSemester[];
   courses: RegisterCourse[];
-  categoryTabs: { key: string; label: string }[];
+  categoryTabs: RegisterCategoryTab[];
 }
 
 /** 장바구니 한 줄 — DB 는 src/lib/courses.ts getCartData() 가 이 모양으로 */
@@ -193,7 +201,7 @@ export function sampleRegisterData(): RegisterData {
       classId: null,
       semesterKey: "*",
       name: c.name,
-      category: c.category,
+      categories: [{ top: c.category, sub: null, badge: null }],
       majorType: c.majorType,
       fee: c.fee,
       listPrice: c.fee,
@@ -201,7 +209,7 @@ export function sampleRegisterData(): RegisterData {
       closed: false,
       statusLabel: null,
     })),
-    categoryTabs: courseCategoryTabs.map((t) => ({ key: t.key, label: t.key === "all" ? t.label : categoryLabel[t.key] })),
+    categoryTabs: courseCategoryTabs.map((t) => ({ key: t.key, label: t.key === "all" ? t.label : categoryLabel[t.key], subs: [] })),
   };
 }
 

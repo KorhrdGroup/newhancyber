@@ -31,12 +31,15 @@ export interface SiteBannerRow {
   linkUrl: string | null;
   /** 이미지 주소 ?v= 에 붙일 바뀐 때 (없으면 만든 때) */
   version: Date;
+  /** 모바일 그림이 있는지 (DB 036) */
+  hasMobileImage: boolean;
 }
 
 export async function readSiteBanners(): Promise<SiteBannerRow[]> {
   const pool = await getPool();
   const r = await pool.request().query<SiteBannerRow>(`
-    SELECT banner_id AS bannerId, title, description, link_url AS linkUrl, COALESCE(updated_at, created_at) AS version
+    SELECT banner_id AS bannerId, title, description, link_url AS linkUrl, COALESCE(updated_at, created_at) AS version,
+      CAST(CASE WHEN mobile_image IS NULL THEN 0 ELSE 1 END AS BIT) AS hasMobileImage
     FROM dbo.site_banners WHERE is_active = 1 ORDER BY sort_order, banner_id`);
   return r.recordset;
 }
@@ -85,6 +88,8 @@ export interface SiteInfoRow {
   lunchHours: string;
   supportPhone: string;
   supportHours: string;
+  /** 학습지원 점심 시간 (DB 060) */
+  supportLunchHours: string;
   email: string;
   accountHolder: string;
   bankAccount: string;
@@ -95,7 +100,7 @@ export async function readSiteInfo(): Promise<SiteInfoRow | null> {
   const r = await pool.request().query<SiteInfoRow>(`
     SELECT ceo_name AS ceoName, privacy_officer AS privacyOfficer, company_name AS companyName, business_no AS businessNo,
       mail_order_no AS mailOrderNo, address, enroll_phone AS enrollPhone, consult_hours AS consultHours, lunch_hours AS lunchHours,
-      support_phone AS supportPhone, support_hours AS supportHours, email, account_holder AS accountHolder, bank_account AS bankAccount
+      support_phone AS supportPhone, support_hours AS supportHours, support_lunch_hours AS supportLunchHours, email, account_holder AS accountHolder, bank_account AS bankAccount
     FROM dbo.site_info WHERE site_info_id = 1`);
   return r.recordset[0] ?? null;
 }
@@ -128,12 +133,14 @@ export interface SiteImage {
 }
 
 /** 배너 · 팝업 그림 — 사용 중인 것만 */
-export async function readSiteImage(kind: "banner" | "popup", id: number): Promise<SiteImage | null> {
+export async function readSiteImage(kind: "banner" | "banner-mobile" | "popup", id: number): Promise<SiteImage | null> {
   const pool = await getPool();
   const q =
     kind === "banner"
       ? `SELECT image AS data, image_type AS type FROM dbo.site_banners WHERE banner_id = @id AND is_active = 1`
-      : `SELECT image AS data, image_type AS type FROM dbo.site_popups WHERE popup_id = @id AND is_active = 1`;
+      : kind === "banner-mobile"
+        ? `SELECT mobile_image AS data, mobile_image_type AS type FROM dbo.site_banners WHERE banner_id = @id AND is_active = 1 AND mobile_image IS NOT NULL`
+        : `SELECT image AS data, image_type AS type FROM dbo.site_popups WHERE popup_id = @id AND is_active = 1`;
   const r = await pool.request().input("id", sql.Int, id).query<SiteImage>(q);
   return r.recordset[0] ?? null;
 }

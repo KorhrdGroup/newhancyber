@@ -2,8 +2,10 @@
 
 import { isDbConfigured } from "@/lib/db/client";
 import { createMemberInquiry } from "@/lib/db/boardPosts";
+import { updateMyQuestion } from "@/lib/db/myQuestions";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { errorSummary } from "@/lib/publicBoards";
+import { readQnaUpload } from "@/lib/qnaUpload";
 import { INQUIRY_CONTENT_MAX, INQUIRY_TITLE_MAX } from "./limits";
 
 export interface InquiryResult {
@@ -21,17 +23,30 @@ const UNAVAILABLE = "지금은 문의를 등록할 수 없어요. 잠시 뒤 다
 const text = (formData: FormData, key: string) => String(formData.get(key) ?? "").replace(/\r\n?/g, "\n").trim();
 const fail = (message: string, field?: string): InquiryResult => ({ ok: false, message, field });
 
+/** 고치기면 글 번호 (DB 064 — 답변 전 내 글만) */
+const editIdOf = (formData: FormData): number | null | "bad" => {
+  const raw = formData.get("postId");
+  if (raw === null || raw === "") return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 && n <= 2147483647 ? n : "bad";
+};
+
 /**
- * 1:1 문의 쓰기 — board_posts 에 board_code qna · author_type member · author_id 회원 번호로 넣는다.
- * 로그인한 회원만. 길면 잘라 넣지 않고 돌려보낸다(화면 칸에도 같은 maxLength). 첨부는 받지 않는다(관리자 1:1 문의는 첨부 없음).
+ * 1:1 문의 쓰기(postId 가 있으면 고치기) — board_posts 에 board_code qna · author_type member · author_id 회원 번호로 넣는다.
+ * 로그인한 회원만. 길면 잘라 넣지 않고 돌려보낸다(화면 칸에도 같은 maxLength). 첨부는 한 개(옛 usr_board_in.asp, DB 052).
  */
 export async function createInquiry(formData: FormData): Promise<InquiryResult> {
+  const editId = editIdOf(formData);
+  if (editId === "bad") return fail("잘못된 요청이에요. 목록에서 다시 골라 주세요.");
   const title = text(formData, "title");
   if (!title) return fail("제목을 입력해 주세요.", "inquiry-title");
   if (title.length > INQUIRY_TITLE_MAX) return fail(`제목은 ${INQUIRY_TITLE_MAX}자 이하로 입력해 주세요.`, "inquiry-title");
   const content = text(formData, "content");
   if (!content) return fail("내용을 입력해 주세요.", "inquiry-body");
   if (content.length > INQUIRY_CONTENT_MAX) return fail(`내용은 ${INQUIRY_CONTENT_MAX}자 이하로 입력해 주세요.`, "inquiry-body");
+
+  const file = await readQnaUpload(formData);
+  if (file && "message" in file) return fail(file.message, "inquiry-file");
 
   if (!isDbConfigured()) return fail(UNAVAILABLE);
 
@@ -46,7 +61,13 @@ export async function createInquiry(formData: FormData): Promise<InquiryResult> 
   }
 
   try {
-    await createMemberInquiry(memberId, title, content);
+    if (editId !== null) {
+      const r = await updateMyQuestion(memberId, "qna", editId, { title, content, file, removeFile: formData.get("removeFile") === "1" });
+      if (r === "answered") return fail("그사이 답변이 달려 고칠 수 없어요. 새 글로 남겨 주세요.");
+      if (r === "notFound") return fail("고칠 글을 찾지 못했어요. 목록에서 다시 골라 주세요.");
+      return { ok: true, message: "고쳤어요." };
+    }
+    await createMemberInquiry(memberId, title, content, file);
   } catch (err) {
     console.error("1:1 문의 저장 실패", errorSummary(err));
     return fail(UNAVAILABLE);

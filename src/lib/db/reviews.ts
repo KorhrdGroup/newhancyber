@@ -36,14 +36,15 @@ export async function getReviewTarget(memberId: number, classId: number): Promis
 export type ReviewWriteResult = { result: "ok" | "already"; postId: number } | { result: "notMine" };
 
 /** 후기 넣기 — 수강 확인 · 한 편 검사 · 넣기를 한 트랜잭션으로 */
-export async function createCourseReview(memberId: number, classId: number, title: string, content: string): Promise<ReviewWriteResult> {
+export async function createCourseReview(memberId: number, classId: number, title: string, content: string, rating: number): Promise<ReviewWriteResult> {
   const pool = await getPool();
   const r = await pool
     .request()
     .input("m", sql.Int, memberId)
     .input("class", sql.Int, classId)
     .input("title", sql.NVarChar(200), title)
-    .input("content", sql.NVarChar(sql.MAX), content).query<{ result: "ok" | "already" | "notMine"; postId: number | null }>(`
+    .input("content", sql.NVarChar(sql.MAX), content)
+    .input("rating", sql.TinyInt, rating).query<{ result: "ok" | "already" | "notMine"; postId: number | null }>(`
       SET XACT_ABORT ON;
       BEGIN TRAN;
       DECLARE @course INT = (SELECT TOP 1 co.course_id ${FINISHED_ENROLLMENT});
@@ -60,8 +61,8 @@ export async function createCourseReview(memberId: number, classId: number, titl
           SET @result = N'already';
         ELSE
         BEGIN
-          INSERT INTO dbo.board_posts (board_code, author_type, author_id, course_id, title, content)
-          VALUES (N'review', N'member', @m, @course, @title, @content);
+          INSERT INTO dbo.board_posts (board_code, author_type, author_id, course_id, title, content, rating)
+          VALUES (N'review', N'member', @m, @course, @title, @content, @rating);
           SET @id = SCOPE_IDENTITY();
           SET @result = N'ok';
         END

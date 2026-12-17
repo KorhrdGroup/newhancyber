@@ -7,6 +7,9 @@ import "server-only";
  */
 const OLE = (b: Buffer) => b.subarray(0, 8).equals(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]));
 const ZIP = (b: Buffer) => b[0] === 0x50 && b[1] === 0x4b && b[2] === 0x03 && b[3] === 0x04;
+/** HEIC · HEIF (휴대폰 사진) — 4~8바이트 「ftyp」 + 상표(heic · heix · hevc · hevx · heim · heis · mif1 · msf1) */
+const HEIF_BRANDS = new Set(["heic", "heix", "hevc", "hevx", "heim", "heis", "mif1", "msf1"]);
+const HEIF = (b: Buffer) => b.length >= 12 && b.subarray(4, 8).toString("latin1") === "ftyp" && HEIF_BRANDS.has(b.subarray(8, 12).toString("latin1"));
 
 export const FILE_KINDS = {
   pdf: { type: "application/pdf", magic: (b: Buffer) => b.subarray(0, 5).toString("latin1") === "%PDF-" },
@@ -14,18 +17,30 @@ export const FILE_KINDS = {
   jpeg: { type: "image/jpeg", magic: (b: Buffer) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff },
   png: { type: "image/png", magic: (b: Buffer) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) },
   gif: { type: "image/gif", magic: (b: Buffer) => b.subarray(0, 4).toString("latin1") === "GIF8" },
+  heic: { type: "image/heic", magic: HEIF },
+  heif: { type: "image/heif", magic: HEIF },
   hwp: { type: "application/x-hwp", magic: OLE },
   hwpx: { type: "application/vnd.hancom.hwpx", magic: ZIP },
   doc: { type: "application/msword", magic: OLE },
   docx: { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", magic: ZIP },
   xls: { type: "application/vnd.ms-excel", magic: OLE },
   xlsx: { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", magic: ZIP },
+  // 실습일지 묶음 (옛 사이트처럼) — 받는 곳이 allowed 에 zip 을 넣을 때만
+  zip: { type: "application/zip", magic: ZIP },
+  // 과제 파일 (옛 사이트 extTxtChk: hwp · doc · docx · txt) — 텍스트는 앞머리가 없다 — 0 바이트가 없고 OLE · zip 이 아니면 글로 본다. 메모장 「유니코드」(UTF-16, BOM FF FE / FE FF)도 받음
+  txt: {
+    type: "text/plain",
+    magic: (b: Buffer) => (b[0] === 0xff && b[1] === 0xfe) || (b[0] === 0xfe && b[1] === 0xff) || (!OLE(b) && !ZIP(b) && !b.subarray(0, 8192).includes(0)),
+  },
 } as const;
 export type FileExt = keyof typeof FILE_KINDS;
 
 /** 파일 이름 — 경로 · 제어 문자를 빼고 200자 안 (확장자는 남긴다) */
-export const cleanFileName = (name: string, fallback: string) =>
-  (name.split(/[\\/]/).pop() ?? "").replace(/[\u0000-\u001f\u007f"<>|*?:]/g, "").trim().slice(-200) || fallback;
+export const cleanFileName = (name: string, fallback: string) => {
+  let n = (name.split(/[\\/]/).pop() ?? "").replace(/[\u0000-\u001f\u007f"<>|*?:]/g, "").trim();
+  if (n.length > 200) n = n.slice(-200).replace(/^[\udc00-\udfff]/, ""); // 200자에서 자를 때 이모지 반쪽이 남지 않게 (반쪽이면 내려받기 헤더가 깨짐)
+  return n || fallback;
+};
 
 export type CheckedFile = { fileName: string; contentType: string; data: Buffer };
 

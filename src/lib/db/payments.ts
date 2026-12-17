@@ -1,5 +1,7 @@
 import "server-only";
 import { getPool, sql } from "./client";
+import { RESET_ENROLLMENT_GRADING_SQL, syncEnrollmentGradingSql } from "../gradingCriteria";
+import { ASSIGN_DIVISIONS_SQL } from "../classDivisions";
 
 /**
  * 결제 신청 — dbo.payments · payment_items · enrollments (LMS 「결제 관리」가 보는 표). 표 뜻은 newhancyber-lms
@@ -31,7 +33,8 @@ export const PAYMENT_METHOD_NAMES = {
 export type PaymentMethodKey = keyof typeof PAYMENT_METHOD_NAMES;
 
 /** 결제할 수 없는 까닭 (차수마다) */
-export type PaymentBlockReason = "notFound" | "notOpen" | "closed" | "applied";
+/** divFull · noDiv — 반 배정(DB 046) 실패: 반 정원이 모두 참 · 반이 없음 (옛 pay_run 「정원이 초과」 · 「분반이 불가능」) */
+export type PaymentBlockReason = "notFound" | "notOpen" | "closed" | "applied" | "divFull" | "noDiv";
 
 export type CreatePaymentResult =
   | { ok: true; paymentId: number }
@@ -165,12 +168,27 @@ export async function createPaidPayment(input: {
           WHERE coupon_id = @coupon;
 
       -- 3. 수강 (수강 대기) — 예전에 수강 취소한 줄은 되살리고, 없으면 새로
-      UPDATE e SET status = N'수강 대기', payment_item_id = i.item_id
+      --    되살린 수강은 반 · 성적 기준을 다시 정한다 (잠금 순서: enrollments 다음 enrollment_grading)
+      DECLARE @revived TABLE (enrollment_id INT PRIMARY KEY);
+      UPDATE e SET status = N'수강 대기', payment_item_id = i.item_id, division_id = NULL, division_assigned_at = NULL
+        OUTPUT inserted.enrollment_id INTO @revived
         FROM dbo.enrollments e JOIN @items i ON i.class_id = e.class_id
         WHERE e.member_id = @m AND e.status = N'수강 취소';
+      ${RESET_ENROLLMENT_GRADING_SQL("e.enrollment_id IN (SELECT enrollment_id FROM @revived)")}
       INSERT INTO dbo.enrollments (class_id, member_id, status, payment_item_id)
         SELECT i.class_id, @m, N'수강 대기', i.item_id FROM @items i
         WHERE NOT EXISTS (SELECT 1 FROM dbo.enrollments e WHERE e.class_id = i.class_id AND e.member_id = @m);
+
+      -- 3-2. 반 배정 (DB 046 — 옛 pay_run: 1반부터 「반 수강생 + 1 ≤ 반 정원」인 첫 반, 없으면 결제를 막음)
+      ${ASSIGN_DIVISIONS_SQL("e.member_id = @m AND e.payment_item_id IN (SELECT item_id FROM @items)")}
+      IF @divFail IS NOT NULL
+      BEGIN
+        ROLLBACK TRANSACTION;
+        SELECT @divFail AS result, CAST(NULL AS INT) AS paymentId, @divFailClass AS classId;
+        RETURN;
+      END
+      -- 3-3. 성적 기준 복사 (DB 047 — 옛 pay_run 의 STD_SC: 그 과목의 성적 기준을 수강마다 복사, 나중에 과목 기준을 바꿔도 그대로)
+      ${syncEnrollmentGradingSql("e.member_id = @m AND e.payment_item_id IN (SELECT item_id FROM @items)")}
 
       -- 4. 장바구니에서 빼기
       DELETE FROM dbo.cart_items WHERE member_id = @m AND class_id IN (SELECT class_id FROM @items);
@@ -220,6 +238,7 @@ export async function readMemberPayment(memberId: number, paymentId: number): Pr
       JOIN dbo.courses co ON co.course_id = cl.course_id
       JOIN dbo.semesters s ON s.semester_id = cl.semester_id
       WHERE i.payment_id = @p AND p.member_id = @m
+        AND i.changed_to_item_id IS NULL  -- 과목 변경으로 취소된 옛 줄은 숨김 (새 줄이 같은 금액으로 있다 — DB 043)
       ORDER BY i.payment_item_id`),
   ]);
   const h = head.recordset[0];
@@ -303,6 +322,7 @@ async function readMemberPaymentRows(memberId: number, paymentId: number | null)
       JOIN dbo.courses co ON co.course_id = cl.course_id
       JOIN dbo.semesters s ON s.semester_id = cl.semester_id
       WHERE p.member_id = @m AND (@p IS NULL OR p.payment_id = @p)
+        AND i.changed_to_item_id IS NULL  -- 과목 변경으로 취소된 옛 줄은 숨김 (DB 043)
       ORDER BY i.payment_item_id`),
   ]);
   const byPayment = new Map<number, ItemRow[]>();
@@ -327,6 +347,29 @@ async function readMemberPaymentRows(memberId: number, paymentId: number | null)
       status: h.status,
     };
   });
+}
+
+/**
+ * 교육비 납입 증명서에 넣는 낸 돈 — 과목 줄마다 낸 날(과목을 나눠 입금 확인하면 날이 다르다)과 낸 금액 − 환불.
+ *  - 환불이 처리 중인 결제는 뺀다(끝난 뒤 금액이 바뀌어서), 평생교육바우처(나라 지원금)도 뺀다 — Opus 리뷰 12/1
+ *  - 아직 안 낸 과목이 남은 결제(입금 대기)도 이미 낸 과목은 넣는다
+ */
+export async function listTuitionPaid(memberId: number): Promise<{ paymentId: string; paidAt: string; amount: number }[]> {
+  const pool = await getPool();
+  const r = await pool.request().input("m", sql.Int, memberId).query<{ paymentId: string; paidAt: string; amount: number }>(`
+    SELECT CAST(x.payment_id AS VARCHAR(12)) AS paymentId, ${DOT_DATE("x.paid")} AS paidAt, x.amount
+    FROM (
+      SELECT i.payment_id, i.payment_item_id, ISNULL(i.paid_at, p.paid_at) AS paid,
+        ISNULL(i.paid_amount, i.price) - i.refund_amount AS amount
+      FROM dbo.payment_items i
+      JOIN dbo.payments p ON p.payment_id = i.payment_id
+      WHERE p.member_id = @m AND i.status IN (N'결제 완료', N'환불 완료')
+        AND p.status IN (N'결제 완료', N'부분 환불', N'환불 반려', N'환불 완료', N'입금 대기')
+        AND p.method NOT LIKE N'%바우처%'
+    ) x
+    WHERE x.paid IS NOT NULL AND x.amount > 0
+    ORDER BY x.paid, x.payment_item_id`);
+  return r.recordset;
 }
 
 export function listMemberPayments(memberId: number): Promise<MemberPaymentRow[]> {

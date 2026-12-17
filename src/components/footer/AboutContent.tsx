@@ -1,6 +1,10 @@
 /** 교육원 소개 본문 (원본 /inc/footer/introduction.asp). 탭 전환은 AboutTabs 가 맡는다. */
 
-import { REGISTRATION_PHONE, SUPPORT_PHONE } from "@/lib/contact";
+/** 문의 번호 (관리자 「기본정보 관리」) */
+export interface AboutPhones {
+  registration: string;
+  support: string;
+}
 
 const IMG = "/resources/images/footer/about";
 
@@ -60,7 +64,7 @@ const features = [
 export const MOBILE_SCHOLARSHIP_ID = "m-scholarship";
 
 /** 주소 · 전화번호 */
-function DirectionsInfo() {
+function DirectionsInfo({ phones }: { phones: AboutPhones }) {
   return (
     <dl className="about-info">
       <div className="about-info-row">
@@ -70,7 +74,7 @@ function DirectionsInfo() {
       <div className="about-info-row">
         <dt>전화번호</dt>
         <dd>
-          수강신청 문의 {REGISTRATION_PHONE} / 학습지원 문의 {SUPPORT_PHONE}
+          수강신청 문의 {phones.registration} / 학습지원 문의 {phones.support}
         </dd>
       </div>
     </dl>
@@ -80,7 +84,7 @@ function DirectionsInfo() {
 const MapImage = () => <img src={`${IMG}/about-map-uijeongbu.png`} alt="한평생원격교육원 위치 지도" className="about-map" />;
 
 /** 모바일 전용: 비전·교육 이념·미션·장학제도·오시는 길을 한 화면에 */
-export function MobileAboutContent() {
+export function MobileAboutContent({ phones }: { phones: AboutPhones }) {
   return (
     <div className="mobile-about-content mobile-only">
       <section className="about-m-section">
@@ -111,7 +115,7 @@ export function MobileAboutContent() {
       </section>
       <section className="about-m-section">
         <h2 className="about-m-title">한평생원격교육원 오시는 길</h2>
-        <DirectionsInfo />
+        <DirectionsInfo phones={phones} />
         <MapImage />
       </section>
     </div>
@@ -204,6 +208,22 @@ export function FeaturesTab() {
   );
 }
 
+/** 성적장학금 아래 장학 항목 — 운영 중인 한평생 사이트 「장학제도」(inc/footer/awards.asp)와 같은 순서 · 내용 */
+const SCHOLARSHIPS: { item: string; benefit: string; terms: string[] }[] = [
+  { item: "국가유공자 본인 및 자녀", benefit: "전액면제", terms: ["대학수업료 면제자 등 증명서 원본", "(자녀는 가족관계증명서 추가)"] },
+  { item: "장애인(1 ~ 3급)", benefit: "30%", terms: ["장애인 등록증 또는 장애인 수첩 사본"] },
+  { item: "기초생활수급자", benefit: "50%", terms: ["기초생활수급자 증명서 원본", "(최근 1개월 내 발급본)"] },
+  { item: "만학도 장학금", benefit: "50%", terms: ["연령이 50대 이상인 수강자", "신분증 또는 주민등록등본 등 관련 증빙서류"] },
+  { item: "다문화가족지원센터 및 외국인 근로자 지원센터, 사회복지센터 재직자", benefit: "50%", terms: ["재직증명서 및 관련 국가 자격증"] },
+  { item: "한국어 강사", benefit: "40%", terms: ["재직증명서"] },
+  { item: "교육기관 재직자", benefit: "50%", terms: ["재직증명서 또는 관련 증명서류"] },
+  { item: "한국어교원 양성과정 수료 이상자", benefit: "50%", terms: ["수료증명서 또는 자격증 사본"] },
+  { item: "국가공인자격증 보유자", benefit: "30%", terms: ["자격취득 증명서 또는 자격증 사본"] },
+  { item: "목회자 및 선교자(해외 파송 예비자)", benefit: "50%", terms: ["추천서 및 졸업증명서(또는 성적증명서)"] },
+  { item: "다문화 가정", benefit: "30%", terms: ["외국인등록증 등 관련 증명서류"] },
+  { item: "경기도 의정부 주민 또는 의정부시 소재 근로자", benefit: "50%", terms: ["주민등록등본 등 재직증명서"] },
+];
+
 /** 장학제도 표 (데스크톱 탭 · 모바일 화면 함께 씀) */
 function ScholarshipTable() {
   return (
@@ -248,28 +268,19 @@ function ScholarshipTable() {
             <td>장려(1명)</td>
             <td>10만원</td>
           </tr>
-          <tr>
-            <th scope="row" colSpan={2}>
-              국가유공자 본인 및 자녀
-            </th>
-            <td>전액면제</td>
-            <td className="is-left">
-              대학수업료 면제자 등 증명서 원본
-              <br />
-              (자녀는 가족관계증명서 추가)
-            </td>
-          </tr>
-          <tr>
-            <th scope="row" colSpan={2}>
-              기초생활수급자
-            </th>
-            <td>50%</td>
-            <td className="is-left">
-              기초생활수급자 증명서 원본
-              <br />
-              (최근 1개월 내 발급본)
-            </td>
-          </tr>
+          {SCHOLARSHIPS.map(({ item, benefit, terms }) => (
+            <tr key={item}>
+              <th scope="row" colSpan={2}>
+                {item}
+              </th>
+              <td>{benefit}</td>
+              <td className="is-left">
+                {terms.map((t) => (
+                  <div key={t}>{t}</div>
+                ))}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
     </div>
@@ -287,11 +298,11 @@ export function ScholarshipTab() {
 }
 
 /** 오시는길 탭 */
-export function DirectionsTab() {
+export function DirectionsTab({ phones }: { phones: AboutPhones }) {
   return (
     <section className="about-section">
       <h2 className="lx-section-title">한평생원격교육원 오시는 길</h2>
-      <DirectionsInfo />
+      <DirectionsInfo phones={phones} />
       <MapImage />
     </section>
   );

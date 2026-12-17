@@ -168,6 +168,7 @@
 .ex-find-card { max-width: 560px; margin: 0 auto; padding: var(--space-48) var(--space-32); border: 1px solid var(--color-border-default); border-radius: var(--radius-8); background: var(--color-bg-default); text-align: center; }
 .ex-find-icon { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: var(--radius-full); background: var(--color-bg-brand-subtle); color: var(--color-icon-brand); font-size: 24px; font-weight: 700; }
 .ex-find-title { margin-top: var(--space-16); font-size: 20px; font-weight: 600; line-height: 1.4; color: var(--color-text-strong); }
+.ex-find-title:focus { outline: none; } /* 결과가 나오면 커서만 옮겨 주는 제목 — 누르는 칸이 아니라 테두리는 안 보임 */
 .ex-find-desc { margin-top: var(--space-8); font-size: 14px; line-height: 1.6; color: var(--color-text-secondary); }
 .ex-find-value { margin-top: var(--space-24); padding: var(--space-20); border-radius: var(--radius-8); background: var(--color-bg-subtle); }
 .ex-find-id { font-size: 24px; font-weight: 700; color: var(--color-text-brand); letter-spacing: 0.02em; }
@@ -326,7 +327,8 @@
 .ds2 .rg-semester:has(.rg-semester-tabs .ds-tab-box:first-child.is-active) .rg-schedule { border-top-left-radius: 0; }
 
 /* 과목 표 + 고른 과목 상자 */
-.rg-category-tabs { margin-bottom: var(--space-16); }
+/* 1차 탭 줄 아래에 2차 탭 줄 */
+.rg-category { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-8); margin-bottom: var(--space-16); }
 /* 자격 과정이 늘어 한 줄을 넘으면 회색 판 안에서 다음 줄로 (화면 밖으로 밀려나지 않게) */
 .ds2 .ds-tabs-box--segment.rg-category-tabs { flex-wrap: wrap; max-width: 100%; }
 .rg-layout { margin-top: 0; grid-template-columns: minmax(0, 1fr) 300px; }

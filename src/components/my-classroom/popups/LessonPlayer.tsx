@@ -10,12 +10,14 @@ export type Cue = { at: number; text: string };
 const fmt = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 /** 보낼 주기 (초) — 서버는 한 번에 90초까지만 받는다 */
 const SEND_EVERY = 15;
+/** 한 번에 보내는 가장 긴 시간(초) — 서버가 한 번에 받는 만큼 (lessons.ts recordLessonProgress) */
+const SEND_MAX = 90;
 
 /**
  * 강의 영상 학습창 (DB) — 서명된 영상 주소로 재생하고, 「실제로 재생된 시간」을 15초마다 · 멈출 때 서버에 보낸다.
  * 재생 시간은 화면에 보이는 동안 영상이 재생 중일 때의 실제 경과 시간이다 — 건너뛰기는 세지 않고, 2배속이면 절반만 센다.
  * 다시 열면 마지막 위치에서 이어 본다. 목차(CDMS 강의시간)를 누르면 그 위치로, 자막은 지금 줄을 보여 준다.
- * canRecord 가 아니면(복습 · 열리기 전) 보기만 하고 보내지 않는다.
+ * canRecord 가 아니면(복습 · 출석 기간이 지남) 보기만 하고 보내지 않는다.
  */
 export default function LessonPlayer({
   src,
@@ -28,6 +30,7 @@ export default function LessonPlayer({
   canRecord,
   chapters,
   cues,
+  supportPhone,
 }: {
   src: string | null;
   classId: number;
@@ -39,6 +42,8 @@ export default function LessonPlayer({
   canRecord: boolean;
   chapters: Chapter[];
   cues: Cue[];
+  /** 학습지원 문의 번호 (관리자 「기본정보 관리」) */
+  supportPhone: string;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const [now, setNow] = useState(0);
@@ -47,16 +52,21 @@ export default function LessonPlayer({
   const [broken, setBroken] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [gateMessage, setGateMessage] = useState<string | null>(null);
+  /** 듣는 도중 출석 인정 기간이 끝남 — 기록만 멈추고 영상은 계속 */
+  const [stopMessage, setStopMessage] = useState<string | null>(null);
   const blocked = useRef(false);
   /** 아직 보내지 않은 재생 시간(초) · 재생 중이면 마지막으로 잰 시각 */
   const pending = useRef(0);
   const lastTick = useRef<number | null>(null);
   const sending = useRef(false);
+  /** 마지막으로 본 위치(초) — 다른 차시로 옮기면 영상이 먼저 사라진 뒤 마지막 보내기가 돌아서 따로 들고 있는다 */
+  const lastPosition = useRef(startAt);
 
   /** 재생 중인 동안의 실제 경과 시간을 pending 에 더한다 */
   const tick = useCallback(() => {
     const v = video.current;
     const t = performance.now();
+    if (v && v.currentTime > 0) lastPosition.current = v.currentTime;
     if (lastTick.current !== null && v && !v.paused && !v.seeking && document.visibilityState === "visible") {
       pending.current += Math.min(5, (t - lastTick.current) / 1000); // 잠깐 멈춤 · 절전에서 돌아온 큰 틈은 5초까지만
     }
@@ -66,12 +76,18 @@ export default function LessonPlayer({
   const flush = useCallback(async () => {
     tick();
     if (!canRecord || sending.current || blocked.current) return;
-    const delta = Math.floor(pending.current);
+    const delta = Math.min(SEND_MAX, Math.floor(pending.current)); // 끊겼다 밀린 시간은 나눠서 보낸다
     if (delta < 1) return;
     sending.current = true;
     pending.current -= delta;
-    const r = await recordProgressAction(classId, pageId, delta, Math.floor(video.current?.currentTime ?? 0));
-    sending.current = false;
+    let r: Awaited<ReturnType<typeof recordProgressAction>>;
+    try {
+      r = await recordProgressAction(classId, pageId, delta, Math.floor(lastPosition.current));
+    } catch {
+      r = { ok: false }; // 인터넷이 끊김 — 오류가 나도 다음 주기에 다시 보낸다
+    } finally {
+      sending.current = false;
+    }
     if (r.ok) {
       setSaveError(false);
       if (r.watchedSeconds !== undefined) setWatched(r.watchedSeconds);
@@ -82,10 +98,24 @@ export default function LessonPlayer({
       video.current?.pause();
       setSaveError(false);
       setGateMessage(r.gate);
+    } else if (r.stop) {
+      blocked.current = true;
+      setSaveError(false);
+      setStopMessage(r.stop);
     } else {
       setSaveError(true);
       pending.current += delta; // 다음에 다시
     }
+  }, [canRecord, classId, pageId, tick]);
+
+  /** 창이 닫히거나 가려질 때 — 서버 액션은 창이 닫히면 취소되므로 sendBeacon 으로 보낸다 (app/popup/lesson/progress) */
+  const flushOnHide = useCallback(() => {
+    tick();
+    if (!canRecord || blocked.current || !navigator.onLine) return;
+    const delta = Math.min(SEND_MAX, Math.floor(pending.current));
+    if (delta < 1) return;
+    const body = JSON.stringify({ classId, pageId, delta, position: Math.floor(lastPosition.current) });
+    if (navigator.sendBeacon("/popup/lesson/progress", new Blob([body], { type: "application/json" }))) pending.current -= delta;
   }, [canRecord, classId, pageId, tick]);
 
   // 이어 보기 — 끝 근처가 아니면 마지막 위치로
@@ -104,17 +134,17 @@ export default function LessonPlayer({
     if (!canRecord) return;
     const timer = setInterval(() => void flush(), SEND_EVERY * 1000);
     const onHide = () => {
-      if (document.visibilityState === "hidden") void flush();
+      if (document.visibilityState === "hidden") flushOnHide();
     };
     document.addEventListener("visibilitychange", onHide);
-    window.addEventListener("pagehide", onHide);
+    window.addEventListener("pagehide", flushOnHide); // 이때는 아직 「보임」일 수 있다
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", onHide);
-      window.removeEventListener("pagehide", onHide);
+      window.removeEventListener("pagehide", flushOnHide);
       void flush();
     };
-  }, [canRecord, flush]);
+  }, [canRecord, flush, flushOnHide]);
 
   const seek = (s: number) => {
     tick();
@@ -156,7 +186,7 @@ export default function LessonPlayer({
           ) : (
             <div>
               <strong>{src ? "영상을 불러오지 못했어요." : "영상을 준비 중이에요."}</strong>
-              {src ? "잠시 뒤 다시 열어 주세요. 계속 안 되면 1:1 원격지원(1661-7768)으로 문의해 주세요." : "강의 영상이 연결되면 여기서 재생돼요."}
+              {src ? `잠시 뒤 다시 열어 주세요. 계속 안 되면 1:1 원격지원(${supportPhone})으로 문의해 주세요.` : "강의 영상이 연결되면 여기서 재생돼요."}
             </div>
           )}
         </div>
@@ -177,6 +207,11 @@ export default function LessonPlayer({
           {gateMessage && (
             <p className="ds-text-danger ds-mt-8" role="alert">
               학습 시간이 저장되지 않아요. {gateMessage} 기기를 정리했거나 승인을 받았으면 이 창을 닫고 다시 열어 주세요.
+            </p>
+          )}
+          {stopMessage && (
+            <p className="ds-text-danger ds-mt-8" role="alert">
+              {stopMessage}
             </p>
           )}
           {saveError && (

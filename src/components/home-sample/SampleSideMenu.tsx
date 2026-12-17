@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import SocialLink from "@/components/common/SocialLink";
 import { KAKAO_CHANNEL_URL } from "@/lib/contact";
-import { phones } from "@/components/home/homeData";
 
 /** 이 높이(px) 넘게 내리면 '스크롤됨' — 좁은 PC에서 배너를 가리지 않게 그 전엔 숨긴다 */
 const SCROLL_THRESHOLD = 300;
@@ -64,7 +63,16 @@ function SideIcon({ name }: { name: keyof typeof ICONS }) {
  * TOP 버튼은 따로 화면 오른쪽 아래.
  * '간편상담'은 아래 간편상담 바를 열고 닫는다.
  */
-export default function SampleSideMenu({ consultOpen, onToggleConsult }: { consultOpen: boolean; onToggleConsult: () => void }) {
+export default function SampleSideMenu({
+  phone,
+  consultOpen,
+  onToggleConsult,
+}: {
+  /** 수강신청 문의 번호 (관리자 「기본정보 관리」) */
+  phone: string;
+  consultOpen: boolean;
+  onToggleConsult: () => void;
+}) {
   const [scrolled, setScrolled] = useState(false);
   const [top, setTop] = useState(FLOAT_TOP);
   /** 퀵메뉴 바로가기 목록: 처음엔 펼쳐 두고, 머리 칸을 누르면 접고 편다 */
@@ -112,9 +120,9 @@ export default function SampleSideMenu({ consultOpen, onToggleConsult }: { consu
     <nav className={`sh-side${stateClass}`} style={{ top }} aria-label="빠른 상담">
       {/* 기존 메인 '빠른 상담'처럼 번호 바로 밑에 노란 카톡상담 버튼 */}
       <div className="sh-side-brand">
-        <a href={`tel:${phones.registration}`} className="sh-side-call">
+        <a href={`tel:${phone}`} className="sh-side-call">
           <span className="sh-side-sub">처음 오셨나요? 빠른 상담</span>
-          <span className="sh-side-big">{phones.registration}</span>
+          <span className="sh-side-big">{phone}</span>
         </a>
         <a href={KAKAO_CHANNEL_URL} target="_blank" rel="noopener noreferrer" className="sh-side-kakao">
           <img src="/resources/images/main/kakaotalkFloting.png" alt="" />

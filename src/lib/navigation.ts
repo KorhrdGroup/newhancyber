@@ -102,6 +102,8 @@ export const myPageTabs: NavLink[] = [
   { label: "학습 게시판", href: "/my-page/study-board", match: ["/my-page/inquiries"] },
   { label: "설문조사", href: "/my-page/surveys" },
   { label: "각종 예외 신청", href: "/my-page/exceptions" },
+  // 12/9 회의: 공결은 예외처리(IP·PC)와 따로 — 학습자가 직접 신청하는 메뉴
+  { label: "공결 신청", href: "/my-page/absence" },
   { label: "성적 이의신청", href: "/my-page/appeals" },
   { label: "내 정보", href: "/my-page/profile", match: ["/my-page/pc"] },
 ];
@@ -116,12 +118,17 @@ export const myPageBoardTabs: NavLink[] = [
   { label: "1:1 문의", href: "/my-page/inquiries" },
 ];
 
-/** 각종 예외 신청 (원본 /stdMng/exception.asp 탭 그대로) */
+/** 각종 예외 신청 (원본 /stdMng/exception.asp 탭에서 공결을 뺌 — 12/9 회의 「예외처리는 IP·MAC 만」) */
 export const myPageExceptionTabs: NavLink[] = [
   { label: "공인인증서 예외 신청", href: "/my-page/exceptions" },
   { label: "중복 PC 등록 신청", href: "/my-page/exceptions/duplicate-pc" },
-  { label: "공결 및 추가시험 신청", href: "/my-page/exceptions/absence" },
   { label: "신청 결과", href: "/my-page/exceptions/results" },
+];
+
+/** 공결 신청 (원본 /stdMng/absentApply.asp 신청서 — 공결 · 추가시험, 12/9 회의로 마이페이지 따로 메뉴) */
+export const myPageAbsenceTabs: NavLink[] = [
+  { label: "공결 및 추가시험 신청", href: "/my-page/absence" },
+  { label: "신청 결과", href: "/my-page/absence/results" },
 ];
 
 /** 성적 이의신청 (원본 /stdMng/bbsAppealList.asp 탭 그대로) */

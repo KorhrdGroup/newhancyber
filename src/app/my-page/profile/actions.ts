@@ -6,6 +6,7 @@ import { isDbConfigured } from "@/lib/db/client";
 import { getMemberStatus, updateMemberProfile } from "@/lib/db/members";
 import { readWithdrawState, WITHDRAW_REASONS, withdrawMember } from "@/lib/db/withdrawal";
 import { clearFailures, lockedMinutes, recordFailure } from "@/lib/loginThrottle";
+import { readMemberExtra, type MemberExtraKey } from "@/lib/memberExtra";
 import { createMemberSession, deleteMemberSession, getCurrentMember } from "@/lib/memberAuth";
 import { hashPassword, passwordVersion, verifyPassword } from "@/lib/password";
 import { clearProfileAccess, grantProfileAccess, hasProfileAccess } from "@/lib/profileAccess";
@@ -71,6 +72,8 @@ export interface ProfileInput {
   education: string;
   schoolName: string;
   major: string;
+  /** 최종학력 상태 · 졸업일 · 학위 취득 목적 · 희망 전공 · 보유 자격증 (DB 058) */
+  extra: Partial<Record<MemberExtraKey, string>>;
   newPassword: string;
   newPasswordConfirm: string;
   smsAgree: boolean;
@@ -120,6 +123,8 @@ export async function saveProfile(raw: ProfileInput): Promise<SaveResult> {
   const schoolName = s(raw?.schoolName, 100);
   if (!schoolName) return { ok: false, message: "학교명을 입력해 주세요.", field: "edit-school" };
   const major = s(raw?.major, 100) || null;
+  const extra = readMemberExtra((key) => raw?.extra?.[key]);
+  if ("error" in extra) return { ok: false, message: extra.error, field: extra.field };
 
   const newPassword = String(raw?.newPassword ?? "");
   let password: { oldHash: string; newHash: string } | null = null;
@@ -149,6 +154,7 @@ export async function saveProfile(raw: ProfileInput): Promise<SaveResult> {
         educationLevel: education.label,
         schoolName,
         major,
+        ...extra.value,
         smsAgree: Boolean(raw?.smsAgree),
         emailAgree: Boolean(raw?.emailAgree),
       },

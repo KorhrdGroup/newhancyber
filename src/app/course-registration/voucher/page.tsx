@@ -7,6 +7,7 @@ import {
   voucherSteps,
   voucherTypes,
 } from "@/components/course-registration/extra/extraData";
+import { callCentersOf, getLayoutSite } from "@/lib/site";
 import "@/styles/classroom.css";
 import "@/styles/extra-pages.css";
 import StepTiles from "@/components/common/StepTiles";
@@ -14,7 +15,8 @@ import StepTiles from "@/components/common/StepTiles";
 export const metadata: Metadata = { title: "평생교육바우처" };
 
 /** 평생교육바우처 안내 (원본 /stdSup/longeduguide.asp) */
-export default function CourseVoucherPage() {
+export default async function CourseVoucherPage() {
+  const { registration, support } = callCentersOf((await getLayoutSite()).info);
   return (
     <>
       {/* 결제하기 · 장바구니와 같은 휴대폰 파란 제목 띠 (course-registration.css 의 mobile-cart-banner) */}
@@ -111,13 +113,13 @@ export default function CourseVoucherPage() {
                 <div className="ex-contact">
                   <dt>수강신청 문의</dt>
                   <dd>
-                    <a href={`tel:${supportContacts.registration}`}>{supportContacts.registration}</a>
+                    <a href={`tel:${registration.phone}`}>{registration.phone}</a>
                   </dd>
                 </div>
                 <div className="ex-contact">
                   <dt>학습지원 문의</dt>
                   <dd>
-                    <a href={`tel:${supportContacts.learning}`}>{supportContacts.learning}</a>
+                    <a href={`tel:${support.phone}`}>{support.phone}</a>
                   </dd>
                 </div>
                 <div className="ex-contact">

@@ -106,6 +106,23 @@ export function surveyBlockedReason(s: CourseSurvey): string | null {
  */
 export const surveyGatesGrade = (s: CourseSurvey) => s.respondedAt === null && surveyBlockedReason(s) === null;
 
+/**
+ * 강의 평가를 먼저 해야 하는 주차 — 옛 사이트 stdView.asp: 14주차 차시를 열 때 · 기말고사를 시작할 때 설문을 안 냈으면 설문으로 보냈다
+ * (「14주차 학습 시 설문조사를 제출 후 학습이 가능합니다.」). 새 사이트는 서버에서도 막는다 (lessons.ts recordLessonProgress · assessments.ts startExam).
+ */
+export const SURVEY_FIRST_WEEK = 14;
+
+/**
+ * 「지금 참여할 수 있는 강의 평가가 남아 있음」 SQL 조건 — surveyGatesGrade 와 같은 뜻 (수강 중인 수강에만 쓴다).
+ * 설문이 없거나 꺼져 있거나 기간 밖이거나 문항이 없으면 막지 않는다(참여할 길이 없는데 막으면 영영 못 듣는다).
+ */
+export const SURVEY_PENDING_SQL = (courseSurveyId: string, enrollmentId: string) => `EXISTS (
+        SELECT 1 FROM dbo.surveys sv
+        WHERE sv.survey_id = ${courseSurveyId} AND sv.survey_type = N'과목만족도' AND sv.is_active = 1
+          AND (sv.start_date IS NULL OR sv.start_date <= ${KST_TODAY}) AND (sv.end_date IS NULL OR sv.end_date >= ${KST_TODAY})
+          AND EXISTS (SELECT 1 FROM dbo.survey_questions sq WHERE sq.survey_id = sv.survey_id)
+          AND NOT EXISTS (SELECT 1 FROM dbo.survey_responses sr WHERE sr.survey_id = sv.survey_id AND sr.enrollment_id = ${enrollmentId}))`;
+
 /** 화면에서 온 답 — 문항 번호 → 고른 보기 번호(1부터) 또는 글 */
 export type SurveyAnswerInput = Record<string, number[] | string>;
 

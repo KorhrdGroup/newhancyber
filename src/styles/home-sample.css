@@ -259,7 +259,7 @@
 .sh-callhours { display: none; }
 .sh-callcard-note { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--color-text-secondary); }
 .sh-callcard-note span:first-child { font-weight: 700; color: var(--color-text-strong, #111); }
-.sh-callcard-note i { font-style: normal; white-space: nowrap; } /* 폰에서 '주말/'과 '공휴일' 사이가 끊기지 않게 */
+.sh-callcard-note i { display: inline-block; max-width: 100%; font-style: normal; word-break: keep-all; overflow-wrap: anywhere; } /* 「점심 …」 · 「… 휴무」는 통째로 줄을 바꾸고, 관리자가 길게 적으면 카드 안에서 나눈다 */
 
 /* ---------- 4. 수강 혜택 · 학점은행제 띠 ---------- */
 /* 위 번호 카드와 같은 연회색 카드 두 장 (테두리 없음) */
@@ -672,7 +672,7 @@ body:has(.sh-main) .floating-right { transition: opacity 0.2s, visibility 0.2s; 
   .sh-callcard-head small { flex-basis: 100%; font-size: 12px; }
   .sh-callcard-num { font-size: 21px; }
   .sh-callcard-note { display: none; }
-  .sh-callhours { display: block; grid-column: 1 / -1; margin: -4px 0 0; font-size: 12px; color: var(--color-text-secondary); text-align: center; }
+  .sh-callhours { display: block; grid-column: 1 / -1; margin: -4px 0 0; font-size: 12px; color: var(--color-text-secondary); text-align: center; word-break: keep-all; overflow-wrap: anywhere; }
   .sh-infobar { gap: 12px; }
   .sh-infobar-item { gap: 12px; padding: 16px; }
   .sh-infobar-item img { width: 32px; height: 32px; }

@@ -339,6 +339,7 @@ a.ds-tab-box { display: inline-flex; align-items: center; justify-content: cente
 .cr-section { margin-top: var(--space-40); }
 .cr-section-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-12); font-size: 18px; font-weight: 600; color: var(--color-text-strong); }
 .cr-section-title small { font-size: 13px; font-weight: 400; color: var(--color-text-secondary); }
+.cr-lesson-until { display: block; margin-top: var(--space-4); font-size: 12px; font-weight: 400; color: var(--color-text-secondary); white-space: nowrap; }
 .cr-empty { padding: var(--space-48) 0; text-align: center; font-size: 14px; color: var(--color-text-secondary); }
 
 /* 과목 카드 */
@@ -382,6 +383,7 @@ a.ds-tab-box { display: inline-flex; align-items: center; justify-content: cente
 }
 .cr-shortcut:hover { border-color: var(--color-border-brand); color: var(--color-text-brand); }
 .cr-shortcut-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--color-bg-brand-subtle); color: var(--color-icon-brand); font-size: 15px; font-weight: 700; }
+.cr-shortcut-note { grid-column: 1 / -1; margin: 0; font-size: 14px; color: var(--color-text-secondary); }
 .cr-evals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-12); }
 .cr-eval { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-16); border: 1px solid var(--color-border-default); border-radius: var(--radius-8); }
 .cr-eval-type { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--color-text-brand); }
@@ -436,6 +438,9 @@ a.ds-tab-box { display: inline-flex; align-items: center; justify-content: cente
 .pp-text { font-size: 14px; line-height: 1.5; color: var(--color-text-default); }
 .pp-list { display: flex; flex-direction: column; gap: var(--space-8); padding-left: 18px; font-size: 14px; line-height: 1.5; list-style: disc; }
 .pp-list--num { list-style: decimal; }
+/* 강의계획서 교강사 — 사진(DB 036)이 있으면 왼쪽에 */
+.pp-teacher { display: flex; gap: var(--space-16); align-items: flex-start; }
+.pp-teacher-photo { flex: none; width: 96px; height: 128px; object-fit: cover; border: 1px solid var(--color-border-default); border-radius: var(--radius-4); }
 .pp-note { font-size: 13px; color: var(--color-text-secondary); }
 .pp-field + .pp-field { margin-top: var(--space-16); }
 .pp-row { display: flex; align-items: center; gap: var(--space-8); }
@@ -443,6 +448,10 @@ a.ds-tab-box { display: inline-flex; align-items: center; justify-content: cente
 /* 차시 학습 */
 .pp-player { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--space-16); }
 .pp-video { display: grid; place-items: center; aspect-ratio: 16 / 9; border-radius: var(--radius-8); background: #111; color: #bbb; font-size: 14px; text-align: center; }
+/* 옛 사이트 학습 화면(틀) — 옛 popStd.asp 는 콘텐츠의 학습창 크기(가로 최대 1100) × 800 */
+.pp-frame { margin: 0 auto; aspect-ratio: 3 / 2; max-height: 80vh; border-radius: var(--radius-8); overflow: hidden; background: #111; }
+.pp-frame iframe { display: block; width: 100%; height: 100%; border: 0; }
+@media (max-width: 768px) { .pp-frame { aspect-ratio: auto; height: 70vh; } }
 .pp-video strong { display: block; margin-bottom: var(--space-8); font-size: 18px; color: #fff; }
 .pp-lessons { max-height: 560px; overflow-y: auto; border: 1px solid var(--color-border-default); border-radius: var(--radius-8); background: var(--color-bg-default); }
 .pp-lesson { display: block; padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--color-border-subtle); font-size: 13px; color: var(--color-text-default); text-decoration: none; }
@@ -481,7 +490,20 @@ a.ds-tab-box { display: inline-flex; align-items: center; justify-content: cente
 /* 토론 */
 .pp-post { padding: var(--space-16) 0; border-bottom: 1px solid var(--color-border-subtle); }
 .pp-post-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--color-text-secondary); }
-.pp-post-body { margin-top: var(--space-8); font-size: 14px; line-height: 1.6; }
+.pp-post-body { margin-top: var(--space-8); font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 토론 게시판 (옛 disRsList · disRsView — DB 049) */
+.pp-dis-table td { font-size: 13px; }
+.pp-dis-table td.pp-dis-title { text-align: left; overflow-wrap: anywhere; }
+.pp-dis-table a { color: var(--color-text-default); text-decoration: none; }
+.pp-dis-table a:hover { color: var(--color-text-brand); text-decoration: underline; }
+.pp-dis-head { padding-bottom: var(--space-12); border-bottom: 1px solid var(--color-border-default); }
+.pp-dis-head h2 { font-size: 18px; font-weight: 600; line-height: 1.4; color: var(--color-text-strong); overflow-wrap: anywhere; }
+.pp-dis-meta { display: flex; flex-wrap: wrap; gap: var(--space-12); margin-top: var(--space-8); font-size: 13px; color: var(--color-text-secondary); }
+.pp-comment-tools { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+.pp-mine { color: var(--color-text-brand); font-weight: 600; }
+@media (max-width: 767px) {
+  .pp-dis-table .pp-dis-hide-sm { display: none; }
+}
 
 /* ---------- 도움 클래스 (인라인 스타일 대신, 값은 토큰) ---------- */
 .ds-mt-4 { margin-top: var(--space-4); }
@@ -519,17 +541,46 @@ a.ds-tab-box { display: inline-flex; align-items: center; justify-content: cente
 .doc-table th { width: 22%; background: #f3f3f3; font-weight: 600; }
 .doc-table--list th { width: auto; }
 .doc-table--list td { text-align: center; }
+.doc-table .doc-closing { padding: 0; border: 0; border-top: 1px solid #333; }
 .doc-text { margin: 14mm 0; font-size: 16px; line-height: 2; text-align: center; }
 .doc-date { margin-top: 10mm; font-size: 16px; text-align: center; }
 .doc-sign { position: relative; margin-top: 12mm; font-size: 22px; font-weight: 700; text-align: center; }
-.doc-seal { display: inline-grid; place-items: center; width: 56px; height: 56px; margin-left: 12px; border: 2px solid #d33; border-radius: 6px; color: #d33; font-size: 13px; line-height: 1.2; vertical-align: middle; }
 .doc-foot { margin-top: 6mm; font-size: 12px; color: var(--color-text-secondary); text-align: center; }
+/* 교육비 납입 증명서 (별지 제44호서식) — 위쪽 신청인 입력 칸 + 서식 */
+.doc-fill { max-width: 210mm; margin: var(--space-24) auto 0; }
+.doc-fill-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); margin-bottom: var(--space-8); }
+.doc-fill-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-16); margin-top: var(--space-16); font-size: 14px; font-weight: 600; }
+.doc-fill-grid label,
+.doc-fill-grid > div { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; }
+.doc-fill-grid .is-wide { grid-column: 1 / -1; }
+.doc-fill-grid .ds-input { width: 100%; min-width: 0; font-weight: 400; }
+.doc-fill-rrn { display: flex; align-items: center; gap: var(--space-8); }
+.doc-fill-msg { margin-top: var(--space-12); font-size: 14px; color: var(--color-text-danger); text-align: center; }
+.doc-fill .doc-toolbar { padding: var(--space-16) 0 0; }
+.doc-page--receipt,
+.doc-page--form { padding: 16mm 14mm; }
+/* 한 학기에 많이 듣는 과목 수(10과목)까지 한 장에 */
+.doc-page--receipt .doc-title { margin: 8mm 0; }
+.doc-page--receipt .doc-table th,
+.doc-page--receipt .doc-table td:not(.doc-closing) { padding: 8px 12px; }
+.doc-page--receipt .doc-text { margin: 8mm 0; }
+.doc-page--form .doc-title { margin: 8mm 0; letter-spacing: 0.1em; }
+.doc-page--form .doc-table { font-size: 13px; }
+.doc-page--form .doc-table th,
+.doc-page--form .doc-table td { padding: 6px 8px; word-break: keep-all; overflow-wrap: anywhere; }
+.doc-page--form .doc-text { margin: 8mm 0; font-size: 14px; }
+.doc-page--form .doc-date { margin-top: 6mm; }
+.doc-page--form .doc-sign { margin-top: 8mm; }
 .doc-toolbar { display: flex; justify-content: center; gap: var(--space-8); padding: var(--space-16); }
 
 @media print {
   .no-print { display: none !important; }
   .pp { background: #fff; }
-  .doc-page { margin: 0; box-shadow: none; }
+  /* 장이 넘어가도 장마다 위아래 여백이 있게 · 줄은 가운데서 안 잘리게 · 날짜와 이름은 마지막 과목과 함께 넘어가게 */
+  .doc-page { margin: 0; box-shadow: none; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  .pp.ds2.ds2 { background: #fff; }
+  .doc-table tr,
+  .doc-last { break-inside: avoid; }
   @page { size: A4; margin: 0; }
 }
 
@@ -572,5 +623,156 @@ a.ds-tab-box { display: inline-flex; align-items: center; justify-content: cente
   .pp-side > .pp-progress { grid-row: 4 / 6; grid-column: 2; }
   .pp-side > .pp-progress:first-child { grid-column: 1 / 3; }
   .pp-side > .ds-btn { grid-row: 4 / 6; grid-column: 3; }
-  .doc-page { width: auto; min-height: 0; margin: 0; padding: 24px 16px; box-shadow: none; }
 }
+
+/* 출력 문서 — 크롬은 A4 인쇄 폭을 768px 보다 좁게 보므로 화면에서만(screen) */
+@media screen and (max-width: 768px) {
+  .doc-page { width: auto; min-height: 0; margin: 0; padding: 24px 16px; box-shadow: none; }
+  .doc-fill { margin: 0; }
+  .doc-fill-grid { grid-template-columns: 1fr; }
+  /* 서식 표는 칸이 많아 좁은 화면에서는 옆으로 밀어 본다 */
+  .doc-page--form { overflow-x: auto; }
+  .doc-page--form .doc-table { min-width: 640px; }
+}
+
+/* 시험 · 퀴즈 답안 보기 (옛 결과 창 — 내 답 · 정답 · 해설 TIP) */
+.pp-result-list { margin: 0; padding: 0; list-style: none; }
+.pp-result-head { display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-8); }
+.pp-result-no { display: grid; place-items: center; min-width: 28px; height: 28px; border-radius: var(--radius-full); background: var(--color-bg-muted); font-size: 13px; font-weight: 700; color: var(--color-text-strong); font-variant-numeric: tabular-nums; }
+.pp-result-head .pp-note { margin-left: auto; font-variant-numeric: tabular-nums; }
+.pp-result-text { margin: 0 0 var(--space-12); font-size: 15px; font-weight: 600; line-height: 1.6; color: var(--color-text-strong); white-space: pre-wrap; word-break: break-word; }
+.pp-result-choices { display: flex; flex-direction: column; gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
+.pp-result-choice { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12); border: 1px solid var(--color-border-default); border-radius: var(--radius-8); font-size: 14px; color: var(--color-text-default); }
+.pp-result-choice.is-answer { border-color: var(--color-text-success); background: var(--color-bg-success-subtle); }
+.pp-result-choice.is-wrong { border-color: var(--color-border-danger); background: var(--color-bg-danger-subtle); }
+.pp-result-cno { flex: none; min-width: 20px; font-weight: 700; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.pp-result-ctext { flex: 1; white-space: pre-wrap; word-break: break-word; }
+.pp-result-dl { display: grid; grid-template-columns: 56px 1fr; gap: var(--space-6) var(--space-12); margin: 0; font-size: 14px; }
+.pp-result-dl dt { color: var(--color-text-secondary); font-weight: 600; }
+.pp-result-dl dd { margin: 0; color: var(--color-text-default); white-space: pre-wrap; word-break: break-word; }
+.pp-result-tip { display: flex; gap: var(--space-8); margin: var(--space-12) 0 0; padding: var(--space-12); border-radius: var(--radius-8); background: var(--color-bg-brand-subtle); font-size: 14px; line-height: 1.6; }
+.pp-result-tip-label { flex: none; padding: 0 var(--space-6); border-radius: var(--radius-4); background: var(--color-bg-brand); color: var(--color-text-inverse); font-size: 12px; font-weight: 700; line-height: 22px; height: 22px; }
+.pp-result-tip-text { color: var(--color-text-default); white-space: pre-wrap; word-break: break-word; }
+
+/* 실습 서류 한 개 창 — 상태 · 내용 · 댓글 (12/11, DB 044) */
+.pd-info { display: grid; gap: var(--space-12); margin: 0; }
+.pd-info > div { display: grid; grid-template-columns: 120px 1fr; gap: var(--space-12); font-size: 14px; line-height: 1.5; }
+.pd-info dt { color: var(--color-text-secondary); }
+.pd-info dd { margin: 0; color: var(--color-text-default); overflow-wrap: anywhere; }
+.pd-multiline { white-space: pre-wrap; }
+.pd-comments { list-style: none; margin: var(--space-16) 0 0; padding: 0; }
+.pd-comments li { padding: var(--space-12) 0; border-top: 1px solid var(--color-border-default); }
+.pd-comment-head { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: baseline; margin-bottom: var(--space-4); font-size: 14px; }
+.pd-comment-body { margin: 0; font-size: 14px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pd-comment-tools { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; margin-top: var(--space-8); font-size: 14px; }
+@media (max-width: 767px) {
+  .pd-info > div { grid-template-columns: 1fr; gap: var(--space-4); }
+}
+
+/* 실습 서류 창 — 이수 과목 · 구분 · 파일 칸 · 실습 예정 지역 (DB 056) */
+.pd-fieldset { margin: 0 0 var(--space-16); padding: 0; border: 0; min-width: 0; }
+.pd-subjects { list-style: none; margin: 0; padding: var(--space-12); display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: var(--space-8); border: 1px solid var(--color-border-default); border-radius: var(--radius-8); }
+.pd-subjects label, .pd-radios label, .pd-law label { display: inline-flex; align-items: center; gap: var(--space-8); font-size: 14px; line-height: 1.5; cursor: pointer; }
+.pd-radios { display: flex; gap: var(--space-24); }
+.pd-law { margin: var(--space-12) 0; padding: var(--space-12) var(--space-16); border-radius: var(--radius-8); background: var(--color-bg-subtle); font-size: 14px; line-height: 1.6; }
+.pd-law p { margin-top: var(--space-4); }
+.pd-law label { margin-top: var(--space-8); }
+.pd-slot + .pd-slot { margin-top: var(--space-12); }
+.pd-region { display: grid; grid-template-columns: 1fr 1fr auto; gap: var(--space-12); align-items: end; }
+@media (max-width: 640px) {
+  .pd-region { grid-template-columns: 1fr; }
+}
+/* 파일 고르기 칸 — 「파일 선택」 글자가 위로 치우치지 않게 */
+.ds-input[type="file"] { padding-block: var(--space-8); }
+
+/* 편집기로 쓴 글 (DB 062 — 과목 개요 · 목표). 관리자 · 교강사 사이트 styles/rich-text.css 와 같은 모양 */
+.rich-text {
+  color: var(--color-text-default);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.rich-text-plain {
+  white-space: pre-line;
+}
+
+.rich-text > * + * {
+  margin-top: var(--space-8);
+}
+
+.rich-text h3 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.rich-text h4 {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.rich-text strong {
+  font-weight: 700;
+}
+
+.rich-text em {
+  font-style: italic;
+}
+
+.rich-text ul,
+.rich-text ol {
+  padding-left: var(--space-24);
+}
+
+.rich-text ul {
+  list-style: disc;
+}
+
+.rich-text ol {
+  list-style: decimal;
+}
+
+.rich-text a[href] {
+  color: var(--color-text-brand);
+  text-decoration: underline;
+}
+
+.rich-text blockquote {
+  padding-left: var(--space-12);
+  border-left: 4px solid var(--color-border-default);
+}
+
+.rich-text img {
+  max-width: 100%;
+  height: auto;
+}
+
+.rich-text table {
+  max-width: 100%;
+  border-collapse: collapse;
+}
+
+.rich-text th,
+.rich-text td {
+  padding: var(--space-8);
+  border: 1px solid var(--color-border-default);
+}
+
+.rich-text { font-size: 14px; }
+
+.pp-notice { padding: var(--space-12) var(--space-16); border-radius: var(--radius-8); background: var(--color-bg-subtle); }
+
+/* 관리자가 여러 줄로 적은 칸(관련 전공) — 줄을 살린다 */
+.pp-lines {
+  white-space: pre-line;
+}
+
+/* 시험 문항 그림 (DB 063) — 시험지 · 답안 보기 */
+.pp-q-img { display: block; max-width: 100%; height: auto; margin: var(--space-8) 0; border-radius: 4px; }
+
+/* 팝업에서 로그인이 끊겼을 때 (다른 기기에서 로그인 · 오래 쓰지 않음) — 창 전체를 덮는다 */
+.pp-session-ended { position: fixed; inset: 0; z-index: 1000; display: flex; align-items: center; justify-content: center; padding: var(--space-20); background: var(--color-bg-subtle); }
+.pp-session-box { max-width: 420px; padding: var(--space-32); border-radius: var(--radius-8); background: var(--color-bg-default); text-align: center; }
+.pp-session-box p { margin-bottom: var(--space-20); font-size: 16px; line-height: 1.6; color: var(--color-text-strong); word-break: keep-all; }
+
+/* 서류 창 — 양식 · 샘플 받기 */
+.pd-forms { display: flex; flex-wrap: wrap; gap: var(--space-12); }

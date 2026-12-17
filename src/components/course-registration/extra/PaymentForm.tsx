@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { submitPayment } from "@/app/course-registration/payment/actions";
 import { registerCoupon } from "@/app/my-page/coupons/actions";
+import PaymentWindow from "@/components/contract/PaymentWindow";
 import { useMobileMenu } from "@/components/layout/MobileMenuContext";
 import { couponDiscountLabel, couponLineDiscounts } from "@/lib/coupons";
 import { courseCategoryTabs, findCourseByName, formatPrice, type CartData } from "../courseData";
@@ -29,10 +30,13 @@ export default function PaymentForm({
   data,
   residentMissing = false,
   residentHint = false,
+  preview = false,
 }: {
   data: CartData;
   residentMissing?: boolean;
   residentHint?: boolean;
+  /** 결제창 모양을 보일지 (src/lib/previewScreens.ts) — 실제 사이트는 지금처럼 바로 결제 완료로 남는다 */
+  preview?: boolean;
 }) {
   const isDb = data.source === "db";
   // 마감 · 신청 기간이 지난 차수는 보여 주되 결제 금액 · 결제 대상에서 뺀다
@@ -52,6 +56,7 @@ export default function PaymentForm({
   const [isPaying, startPaying] = useTransition();
   /** 결제하지 못한 까닭 — 결제 버튼 위에 보인다 */
   const [payError, setPayError] = useState<string | null>(null);
+  const [isWindowOpen, setIsWindowOpen] = useState(false);
   const { isOpen: isSidebarOpen } = useMobileMenu();
   const router = useRouter();
 
@@ -88,8 +93,14 @@ export default function PaymentForm({
 
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    setPayError(null);
+    if (preview) setIsWindowOpen(true);
+    else pay();
+  };
+
+  const pay = () => {
     if (!isDb) {
-      alert(`${methodInfo.label}로 ${formatPrice(finalAmount)}원 결제 — 샘플 화면이라 결제하지 않아요.`);
+      setPayError(`샘플 화면이라 ${methodInfo.label} 결제를 하지 않아요.`);
       return;
     }
     const classIds = payable.map((c) => c.classId).filter((id): id is number => id !== null);
@@ -112,7 +123,28 @@ export default function PaymentForm({
     });
   };
 
+  const orderTitle = payable.length > 1 ? `${payable[0].name} 외 ${payable.length - 1}과목` : (payable[0]?.name ?? "-");
+
   return (
+    <>
+    {/* form 밖에 둔다 — 창 안에서 Enter 를 눌러도 결제 폼이 보내지지 않게 */}
+    {isWindowOpen && (
+      <PaymentWindow
+        method={method}
+        amount={finalAmount}
+        amountText={formatPrice(finalAmount)}
+        title={orderTitle}
+        isPaying={isPaying}
+        error={payError}
+        note={
+          isDb
+            ? "결제 대행사와 연결하기 전이라 실제로 돈이 나가지 않아요. 버튼을 누르면 시험용으로 「결제 완료」만 남아요."
+            : "샘플 화면이라 버튼을 눌러도 결제되지 않아요."
+        }
+        onPay={pay}
+        onClose={() => setIsWindowOpen(false)}
+      />
+    )}
     <form method="post" className="ex-pay ex-pay--float" onSubmit={handleSubmit}>
       <div className="ex-pay-main">
         <section className="ex-box">
@@ -281,5 +313,6 @@ export default function PaymentForm({
         </button>
       </div>
     </form>
+    </>
   );
 }

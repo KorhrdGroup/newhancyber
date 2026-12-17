@@ -12,7 +12,10 @@ import {
   EXCEPTION_FILE_ACCEPT,
   EXCEPTION_FILE_NOTE,
   EXCEPTION_REASON_MAX,
+  ALLOWED_COUNT_MAX,
+  ALLOWED_COUNT_MIN,
   PARTNER_ID_MAX,
+  RESULTS_PATH,
 } from "@/lib/exceptionOptions";
 import { absenceKinds, absenceProofs, absenceReasons, EXCEPTION_WEEKS, exceptionLabels, type ExceptionType } from "../myPageDataA";
 import { weekEndOffset, weekStartOffset } from "@/lib/weeks";
@@ -101,7 +104,7 @@ export default function ExceptionForm({
         }
         setMessage({ ok: result.ok, text: result.message });
         if (result.ok) {
-          router.push("/my-page/exceptions/results");
+          router.push(isAbsence ? RESULTS_PATH.absence : RESULTS_PATH.exceptions);
         } else if (result.field) {
           // 주차는 숨은 칸이라 첫 주차 버튼으로
           const target = result.field === "week" ? ".mp-week" : `[name="${result.field}"]`;
@@ -210,6 +213,20 @@ export default function ExceptionForm({
               함께 쓰는 사람 아이디
             </label>
             <input id="ex-partner" name="partner" className="ds-input" maxLength={PARTNER_ID_MAX} placeholder="같은 PC · 인터넷을 함께 쓰는 학습자의 아이디 (알면)" />
+          </div>
+          <div className="pp-field">
+            <label className="ds-label" htmlFor="ex-allowed-count">
+              함께 쓰는 인원 (나 포함)
+              <Req />
+            </label>
+            <select id="ex-allowed-count" name="allowed-count" className="ds-input" defaultValue={String(ALLOWED_COUNT_MIN)} required>
+              {Array.from({ length: ALLOWED_COUNT_MAX - ALLOWED_COUNT_MIN + 1 }, (_, i) => ALLOWED_COUNT_MIN + i).map((n) => (
+                <option key={n} value={n}>
+                  {n}명
+                </option>
+              ))}
+            </select>
+            <p className="pp-note ds-mt-4">승인되면 이 인터넷 주소를 쓰는 학습자가 이 인원까지일 때 수강할 수 있어요.</p>
           </div>
         </>
       )}

@@ -6,6 +6,7 @@ import { kstDate } from "@/components/learning-support/DbBoard";
 import { DbPostUnavailable } from "@/components/learning-support/DbPostView";
 import PostView from "@/components/learning-support/PostView";
 import { boardFileHref, boardThumbHref, loadBoardPost, writerLabel } from "@/lib/publicBoards";
+import { starText } from "@/lib/reviewRules";
 // 글 상세 틀(PostView)·모바일 파란 제목 띠 스타일은 학습지원 CSS 에 있어서 같이 불러온다
 import "@/styles/learning-support.css";
 import "@/styles/classroom.css";
@@ -34,6 +35,7 @@ export default async function ReviewDetail({ id, best = false }: { id: string; b
               { label: "작성자", value: writerLabel(post.authorType, post.authorName) },
               { label: "작성일", value: kstDate(post.createdAt) },
               { label: "수강 과정", value: post.courseName ?? (titleCourse(post.title) || "-") },
+              ...(post.rating ? [{ label: "평점", value: `${starText(post.rating)} (${post.rating}점)` }] : []),
               { label: "조회", value: post.viewCount.toLocaleString("ko-KR") },
               ...(post.files.length > 0
                 ? [

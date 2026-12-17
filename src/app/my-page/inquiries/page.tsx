@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "1:1 문의 - 학습 게시판 - 마�
 export default async function PersonalInquiriesPage() {
   const member = await loadCurrentMember();
   const list = member && member !== "failed" ? await loadMemberInquiries(member.memberId) : null;
-  const items = list ? toInquiries(list.rows) : [];
+  const items = list ? toInquiries(list.rows, list.replies) : [];
 
   return (
     <MyPageShell title="학습 게시판" desc="수강 중인 과목의 공지와 학습 자료, 내 질문과 1:1 문의를 모아 볼 수 있습니다.">
@@ -33,7 +33,7 @@ export default async function PersonalInquiriesPage() {
           문의하기
         </Link>
       </div>
-      {member === null ? <InquiryLoginNeeded /> : member === "failed" || list?.failed ? <InquiryUnavailable /> : <InquiryList items={items} />}
+      {member === null ? <InquiryLoginNeeded /> : member === "failed" || list?.failed ? <InquiryUnavailable /> : <InquiryList items={items} board="qna" editBase="/learning-support/inquiry/write" />}
     </MyPageShell>
   );
 }

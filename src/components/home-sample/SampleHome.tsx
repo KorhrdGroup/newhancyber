@@ -13,14 +13,13 @@ import {
   heroSlides,
   interestOptions,
   noticeTabs,
-  phones,
   type HeroSlide,
   type NoticePost,
   type NoticeTabKey,
   type RecruitingTerm,
 } from "@/components/home/homeData";
 import PrivacyConsentPopup from "@/components/home/PrivacyConsentPopup";
-import type { SiteBanner, SitePopup } from "@/lib/site";
+import type { CallCenters, CenterHours, SiteBanner, SitePopup } from "@/lib/site";
 import MainPopups from "./MainPopups";
 import SampleSideMenu from "./SampleSideMenu";
 import { NOTICE_ICONS } from "@/components/home/StatusBanners";
@@ -72,6 +71,7 @@ function bannerSlides(banners: SiteBanner[] | null): HeroSlide[] {
     title: b.title,
     desc: b.desc,
     art: b.image,
+    artMobile: b.mobileImage ?? undefined,
     href: b.href ?? undefined,
   }));
 }
@@ -86,7 +86,15 @@ function HeroSlideBody({ slide }: { slide: HeroSlide }) {
           <p className="hb-desc">{slide.desc}</p>
           {slide.href && <span className="hb-more">자세히보기</span>}
         </div>
-        <img src={slide.art} alt="" className="hb-art" />
+        {slide.artMobile ? (
+          // 휴대폰은 모바일 그림 (picture 는 display: contents — 그림이 지금처럼 바로 flex 칸)
+          <picture className="hb-art-pic">
+            <source media="(max-width: 768px)" srcSet={slide.artMobile} />
+            <img src={slide.art} alt="" className="hb-art" />
+          </picture>
+        ) : (
+          <img src={slide.art} alt="" className="hb-art" />
+        )}
       </div>
     </div>
   );
@@ -273,17 +281,23 @@ function QuickActions() {
 
 /* ---------- 3. 벤토 — 친구추천 넓게, 고객센터 번호 2칸, 모바일 가이드 세로 기둥 ---------- */
 
-/* 두 번호 모두 같은 운영시간 — 나눠 쓰면 번호마다 시간이 다른 것처럼 읽혀 두 카드에 똑같이 넣는다 */
-function CallHours() {
+/* 번호마다 자기 시간 — 관리자 「기본정보 관리」의 상담 시간 · 점심 시간 (수강신청 문의 / 학습지원 문의) */
+function CallHours({ center }: { center: CenterHours }) {
   return (
     <span className="sh-callcard-note">
-      <span>평일 09:00 ~ 18:00</span>
+      <span>{center.hours}</span>
       <span>
-        <i>점심 12:00 ~ 13:00 ·</i> <i>주말/공휴일 휴무</i>
+        <i>
+          점심 {center.lunch}
+          {center.closed && " ·"}
+        </i>{" "}
+        {center.closed && <i>{center.closed}</i>}
       </span>
     </span>
   );
 }
+
+const hoursLine = (c: CenterHours) => [c.hours, `점심 ${c.lunch}`, c.closed].filter(Boolean).join(" · ");
 
 function PhoneIcon() {
   return (
@@ -293,7 +307,9 @@ function PhoneIcon() {
   );
 }
 
-function Bento() {
+function Bento({ centers }: { centers: CallCenters }) {
+  const { registration, support } = centers;
+  const same = hoursLine(registration) === hoursLine(support);
   return (
     <section className="sh-bento" aria-label="한평생의 특별한 혜택">
       <Link href="/event" className="sh-benefit-card sh-tone--purple">
@@ -304,24 +320,34 @@ function Bento() {
         </span>
         <img src={`${IMG}/main/event-friend-gift-soft.webp`} alt="" className="sh-benefit-art" />
       </Link>
-      <a href={`tel:${phones.registration}`} className="sh-callcard">
+      <a href={`tel:${registration.phone}`} className="sh-callcard">
         <span className="sh-callcard-head">
           <PhoneIcon />
           수강신청 <small>과목 · 학습상담</small>
         </span>
-        <b className="sh-callcard-num">{phones.registration}</b>
-        <CallHours />
+        <b className="sh-callcard-num">{registration.phone}</b>
+        <CallHours center={registration} />
       </a>
-      <a href={`tel:${phones.support}`} className="sh-callcard">
+      <a href={`tel:${support.phone}`} className="sh-callcard">
         <span className="sh-callcard-head">
           <PhoneIcon />
           학습지원 <small>시험오류 · 학습장애</small>
         </span>
-        <b className="sh-callcard-num">{phones.support}</b>
-        <CallHours />
+        <b className="sh-callcard-num">{support.phone}</b>
+        <CallHours center={support} />
       </a>
-      {/* 폰: 카드가 좁아 시간을 카드마다 쓰면 빽빽해 두 번호 아래에 한 번만 */}
-      <p className="sh-callhours">평일 09:00 ~ 18:00 · 점심 12:00 ~ 13:00 · 주말/공휴일 휴무</p>
+      {/* 폰: 카드가 좁아 시간을 카드마다 쓰면 빽빽해 두 번호 아래에 — 시간이 같으면 한 번만 */}
+      <p className="sh-callhours">
+        {same ? (
+          hoursLine(registration)
+        ) : (
+          <>
+            수강신청 {hoursLine(registration)}
+            <br />
+            학습지원 {hoursLine(support)}
+          </>
+        )}
+      </p>
       <Link href="/learning-support/mobile-guide" className="sh-guide">
         <span className="sh-guide-text">
           <span className="sh-guide-label">언제 어디서나</span>
@@ -634,6 +660,7 @@ export default function SampleHome({
   banners,
   popups,
   term,
+  centers,
 }: {
   boardPosts: MainBoardPosts;
   /** 지금 모집 중인 학기 (LMS 학사일정 관리) — null 이면 줄을 숨긴다 */
@@ -642,6 +669,8 @@ export default function SampleHome({
   banners: SiteBanner[] | null;
   /** 지금 띄울 팝업 (관리자 「팝업 관리」) */
   popups: SitePopup[];
+  /** 고객센터 번호 · 시간 (관리자 「기본정보 관리」) */
+  centers: CallCenters;
 }) {
   const [consultClosed, setConsultClosed] = useState(false);
   return (
@@ -651,7 +680,7 @@ export default function SampleHome({
         <TermStrip term={term} />
         {/* 실습 신청 · 결제는 자주 찾는 길이라 넘김 없이 개강 줄 바로 아래 */}
         <QuickActions />
-        <Bento />
+        <Bento centers={centers} />
         <Notices boardPosts={boardPosts} />
         {/* 수강 혜택 · 학점은행제는 공지 아래 줄로 */}
         <InfoBar />
@@ -660,7 +689,7 @@ export default function SampleHome({
       <Essentials />
       <WhyHanpyeong />
       <MainPopups popups={popups} />
-      <SampleSideMenu consultOpen={!consultClosed} onToggleConsult={() => setConsultClosed((c) => !c)} />
+      <SampleSideMenu phone={centers.registration.phone} consultOpen={!consultClosed} onToggleConsult={() => setConsultClosed((c) => !c)} />
     </main>
   );
 }

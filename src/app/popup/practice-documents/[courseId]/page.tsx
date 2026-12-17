@@ -1,10 +1,13 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
+import { Badge } from "@/components/my-classroom/ClassroomUI";
 import PopupShell from "@/components/my-classroom/PopupShell";
+import { PracticeRegionForm } from "@/components/my-classroom/popups/PracticeDocDetail";
 import PracticeDocsTable from "@/components/my-classroom/popups/PracticeDocsTable";
 import { isDbConfigured } from "@/lib/db/client";
 import { listMyPracticeEnrollments, type PracticeEnrollment } from "@/lib/db/practicumFiles";
-import { PRACTICE_DOCS, PRACTICE_FILE_NOTE } from "@/lib/practiceDocs";
+import { PRACTICE_DOCS, PRACTICE_FILE_NOTE, PRACTICE_JOURNAL, PRACTICE_OPEN_STATUSES } from "@/lib/practiceDocs";
 import { loadCurrentMember } from "@/lib/publicBoards";
 import { practiceClosedReason, practiceDocRows, practiceDoneCount } from "@/lib/practiceDocView";
 
@@ -47,6 +50,11 @@ export default async function PracticeDocumentsPopup({ params }: { params: Promi
   const rows = practiceDocRows(enrollment);
   const done = practiceDoneCount(rows);
   const closed = practiceClosedReason(enrollment);
+  // 실습일지 (DB 045) — 사전 서류 묶음 밖, 서류 창에서 내고 확인이 끝나면 점수 · 피드백
+  const journal = practiceDocRows(enrollment, [PRACTICE_JOURNAL])[0];
+  const journalScore = enrollment.docs[PRACTICE_JOURNAL.dbName]?.score ?? null;
+
+  const canRegion = !enrollment.gradeConfirmed && (PRACTICE_OPEN_STATUSES as readonly string[]).includes(enrollment.status);
 
   return (
     <PopupShell title="실습 서류 제출" sub={`${enrollment.courseName} · ${enrollment.semester} ${enrollment.classNo}반`}>
@@ -63,7 +71,37 @@ export default async function PracticeDocumentsPopup({ params }: { params: Promi
         {closed && <p className="pp-note ds-mt-8">{closed}</p>}
       </div>
       <div className="pp-box">
+        <h2 className="pp-box-title">실습 예정 지역</h2>
+        {canRegion ? (
+          <>
+            <p className="pp-note">실습 사전 서류를 쓰기 전에 실습 예정 지역을 등록해 주세요.</p>
+            <div className="ds-mt-12">
+              <PracticeRegionForm classId={enrollment.classId} sido={enrollment.sido ?? ""} gugun={enrollment.gugun ?? ""} />
+            </div>
+          </>
+        ) : (
+          <p className="pp-text">{[enrollment.sido, enrollment.gugun].filter(Boolean).join(" ") || "-"}</p>
+        )}
+      </div>
+      <div className="pp-box">
         <PracticeDocsTable classId={enrollment.classId} rows={rows} />
+      </div>
+      <div className="pp-box">
+        <h2 className="pp-box-title">실습일지</h2>
+        <p className="pp-text">
+          실습을 마치면 실습일지를 내 주세요(pdf · 한글 · 워드 · 엑셀 · 그림, 여러 파일이면 zip 으로 묶어서). 확인이 끝나면 점수와 피드백을 볼 수 있어요.
+        </p>
+        <p className="pp-text ds-mt-8">
+          <Badge>{journal.state}</Badge>
+          {journalScore !== null && <strong> {journalScore}점</strong>}
+          {journal.file && <span className="pp-note"> · {journal.file.fileName} ({journal.file.uploadedAt})</span>}
+          {journal.commentCount > 0 && <span className="pp-note"> · 댓글 {journal.commentCount}</span>}
+        </p>
+        <p className="ds-mt-12">
+          <Link href={`/popup/practice-documents/${enrollment.classId}/${PRACTICE_JOURNAL.id}`} className="ds-btn ds-btn--secondary">
+            {journal.canUpload ? (journal.file ? "실습일지 보기 · 다시 내기" : "실습일지 내기") : "실습일지 보기"}
+          </Link>
+        </p>
       </div>
     </PopupShell>
   );

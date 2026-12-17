@@ -32,13 +32,13 @@ export default async function ExamPopup({
     const member = await getCurrentMember();
     if (member && (await checkPcGate(member.memberId)) !== "ok") redirect(notice); // 유의사항이 막힌 까닭을 보여 준다
     const [questions, clock] = await Promise.all([
-      readQuestions(la.assessmentId),
+      readQuestions(la.assessmentId, la.submissionId ?? null),
       member ? readExamClock(member.memberId, la.classId, la.assessmentId) : null,
     ]);
     return (
-      <PopupShell title={la.title} sub={la.courseName} footer={null}>
+      <PopupShell title={la.isRetest ? `${la.title} (추가 시험)` : la.title} sub={la.courseName} footer={null}>
         <ExamSheet
-          questions={questions.map((q) => ({ no: q.no, text: q.content, options: q.choices, id: q.questionId, type: q.type, score: q.score }))}
+          questions={questions.map((q) => ({ no: q.no, text: q.content, options: q.choices, id: q.questionId, type: q.type, score: q.score, images: q.images }))}
           submitLabel="답안 제출"
           db={{ classId: la.classId, assessmentId: la.assessmentId }}
           secondsLeft={clock?.secondsLeft ?? undefined}

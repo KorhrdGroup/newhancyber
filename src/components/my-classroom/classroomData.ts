@@ -26,6 +26,8 @@ export interface Course {
   isPractice?: boolean;
   /** 실습 과목: 사전 서류를 모두 냈는지 */
   practiceDocsDone?: boolean;
+  /** 실습 과목: 관리자가 넣은 실습 일정(OT · 평가회 · 실습일지 · 실습 인정 기간) — 넣은 것만 */
+  practiceSchedule?: { label: string; value: string }[];
   /** 종료된 과목: 성적 */
   grade?: GradeResult;
   /** DB 수강 상태 (수강 대기 · 수강 중 · 수료 · 미수료) — 샘플은 없음 */
@@ -45,6 +47,9 @@ export interface Lesson {
   /** 학습한 시간(분) */
   studied: number;
   openDate: string;
+  /** 출석 인정 기간의 마지막 날 · 끝났는지 (DB 만) — 지나면 들어도 출석이 되지 않는다 */
+  endDate?: string;
+  ended?: boolean;
 }
 
 export type AttendanceMark = "출석" | "결석" | "지각" | "미진행";
@@ -102,6 +107,8 @@ export interface ExamQuestion {
   type?: string;
   /** 배점 (DB) */
   score?: number;
+  /** 문제(q) · 보기(c1…) 그림 열쇠 (DB 063) */
+  images?: Record<string, string>;
 }
 
 export interface PracticeDoc {
@@ -121,12 +128,20 @@ export interface SyllabusWeek {
 
 export interface Syllabus {
   overview: { label: string; value: string }[];
+  /** 아직 사용 중이 아닌 차수 — 관리자 · 교강사가 미리 보는 중이라는 안내 */
+  notOpen?: boolean;
   intro: string;
   goals: string[];
+  /** 편집기로 쓴 소개 · 목표 (DB 062) — 있으면 글자 대신 이것을 보인다 */
+  introHtml?: string;
+  goalHtml?: string;
+  /** 실습 과목의 실습 일정 (DB 036) */
+  practice?: { label: string; value: string }[];
   periods: { label: string; value: string }[];
   criteria: { label: string; weight: number; note: string }[];
   weeks: SyllabusWeek[];
-  instructor: { name: string; career: string[] };
+  /** photo — 교강사 사진 주소 (DB 036, 없으면 없음) */
+  instructor: { name: string; career: string[]; photo?: string };
 }
 
 export type PaymentStatus = "결제 완료" | "입금 대기" | "환불 신청" | "환불 완료";

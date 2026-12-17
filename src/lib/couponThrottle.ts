@@ -1,4 +1,5 @@
 import "server-only";
+import { createHash } from "node:crypto";
 import { lockedMinutes, recordFailure } from "./loginThrottle";
 
 /**
@@ -48,19 +49,22 @@ export async function noteCouponFailure(rawIp: string, memberId?: number): Promi
  * 이름 · 번호로 찾는 공개 조회(학습설계 신청 결과 등) — 찾았든 못 찾았든 조회마다 접속 주소별로 세어 10분 안 5번째에 10분 잠근다.
  * 조회 전에 먼저 센다: 확인 → 조회 → 실패 기록 순서면 한꺼번에 보낸 요청이 모두 잠금 전에 통과한다 (Opus 리뷰 12/4).
  * 칸 이름은 「~coupon-lookup-<종류>|주소」 — 로그인이 「~coupon」 아이디를 기록 없이 돌려보내므로 남이 로그인 실패로 채울 수 없다.
+ * target(찾는 값 — 이메일 등)을 주면 「같은 값 5번 + 주소 전체 20번」으로 센다. 통신사 · 회사처럼 여러 사람이 한 주소를 쓸 때
+ * 앞사람들 때문에 처음 온 사람이 막히지 않게. 값은 그대로 남기지 않고 해시 앞부분만 쓴다.
  */
-const lookupKey = (kind: string, rawIp: string) => {
+const lookupKey = (kind: string, rawIp: string, target?: string) => {
   const ip = couponThrottleIp(rawIp);
-  return { ip, id: `~coupon-lookup-${kind}|${ip}` };
+  const first = target === undefined ? ip : createHash("sha256").update(target.toLowerCase()).digest("hex").slice(0, 24);
+  return { ip: first, id: `~coupon-lookup-${kind}|${ip}` };
 };
 
-export async function lookupLockedMinutes(kind: string, rawIp: string): Promise<number> {
-  const k = lookupKey(kind, rawIp);
+export async function lookupLockedMinutes(kind: string, rawIp: string, target?: string): Promise<number> {
+  const k = lookupKey(kind, rawIp, target);
   return Math.min(await lockedMinutes(k.ip, k.id), LOCK_MINUTES);
 }
 
 /** 조회 한 번을 센다 (기록은 한 줄씩 차례로 — HOLDLOCK MERGE) */
-export async function noteLookup(kind: string, rawIp: string): Promise<void> {
-  const k = lookupKey(kind, rawIp);
+export async function noteLookup(kind: string, rawIp: string, target?: string): Promise<void> {
+  const k = lookupKey(kind, rawIp, target);
   await recordFailure(k.ip, k.id);
 }

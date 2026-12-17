@@ -2,6 +2,7 @@ import "server-only";
 import { cookies, headers } from "next/headers";
 import { isDbConfigured } from "@/lib/db/client";
 import { readPcGate } from "@/lib/db/pcRegistrations";
+import { isAdminViewing } from "./memberAuth";
 import { trustedIp } from "@/lib/ip";
 import { DEVICE_COOKIE } from "@/lib/memberDevice";
 
@@ -13,11 +14,12 @@ import { DEVICE_COOKIE } from "@/lib/memberDevice";
  */
 export type PcGate = "ok" | "unregistered" | "same-ip";
 
-const MOBILE_UA = /Android|iPhone|iPad|iPod|Mobile/i;
+export const MOBILE_UA = /Android|iPhone|iPad|iPod|Mobile/i;
 
 export async function checkPcGate(memberId: number): Promise<PcGate> {
   if (!isDbConfigured()) return "ok";
   try {
+    if (await isAdminViewing()) return "ok"; // 관리자가 보는 회원 화면 (DB 067) — 관리자 기기라 등록 기기가 아니다
     const [jar, h] = await Promise.all([cookies(), headers()]);
     const device = jar.get(DEVICE_COOKIE)?.value ?? null;
     const ip = trustedIp(h) || null;

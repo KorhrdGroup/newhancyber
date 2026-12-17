@@ -13,7 +13,8 @@ import {
   type BoardPostDetail,
   type PublicBoard,
 } from "./db/boardPosts";
-import { getCurrentMember } from "./memberAuth";
+import { listMyReplies, readMyQuestion, type MyQuestion, type MyQuestionBoard, type MyReply } from "./db/myQuestions";
+import { getCurrentMember, isAdminViewing } from "./memberAuth";
 import type { MemberSession } from "./memberSession";
 
 /**
@@ -68,8 +69,11 @@ export async function loadBoardPost(board: PublicBoard, rawId: string): Promise<
   }
   if (!post) return "missing";
   try {
-    await addBoardView(post.postId);
-    post.viewCount += 1; // 지금 본 것까지 센 수로 보인다
+    // 관리자가 회원 화면을 보는 중이면 세지 않는다 (DB 067)
+    if (!(await isAdminViewing())) {
+      await addBoardView(post.postId);
+      post.viewCount += 1; // 지금 본 것까지 센 수로 보인다
+    }
   } catch (err) {
     console.error("조회수 올리기 실패", errorSummary(err));
   }
@@ -98,12 +102,25 @@ export async function loadCurrentMember(): Promise<MemberSession | null | "faile
 }
 
 /** 이 회원의 1:1 문의 (자기 글만) */
-export async function loadMemberInquiries(memberId: number): Promise<{ rows: InquiryRow[]; failed: boolean }> {
+export async function loadMemberInquiries(memberId: number): Promise<{ rows: InquiryRow[]; replies: Map<number, MyReply[]>; failed: boolean }> {
   try {
-    return { rows: await listMemberInquiries(memberId), failed: false };
+    const [rows, replies] = await Promise.all([listMemberInquiries(memberId), listMyReplies(memberId, "qna")]);
+    return { rows, replies, failed: false };
   } catch (err) {
     console.error("1:1 문의 목록 읽기 실패", errorSummary(err));
-    return { rows: [], failed: true };
+    return { rows: [], replies: new Map(), failed: true };
+  }
+}
+
+/** 고치기 화면에 채울 내 질문 — 답변이 달렸거나 내 글이 아니면 null (DB 064) */
+export async function loadMyQuestion(memberId: number, board: MyQuestionBoard, raw: string | string[]): Promise<MyQuestion | null | "failed"> {
+  const id = Number(Array.isArray(raw) ? raw[0] : raw);
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 2147483647) return null;
+  try {
+    return await readMyQuestion(memberId, board, id);
+  } catch (err) {
+    console.error("내 질문 읽기 실패", errorSummary(err));
+    return "failed";
   }
 }
 

@@ -22,13 +22,13 @@ interface MajorPopupState {
   left: number;
 }
 
-/** 전공구분 배지 · 마감 표시 — DB 과목은 전공구분 칸이 없어 마감 표시만, 둘 다 없으면 「-」 */
-function CourseBadges({ course }: { course: Course }) {
-  if (course.majorType.length === 0 && !course.statusLabel) return <span className="rg-badges">-</span>;
+/** 전공구분 배지(types) · 마감 표시 — 둘 다 없으면 「-」 */
+function CourseBadges({ course, types }: { course: Course; types: string[] }) {
+  if (types.length === 0 && !course.statusLabel) return <span className="rg-badges">-</span>;
   return (
     <span className="rg-badges">
       {course.statusLabel && <span className="ds-badge ds-badge--neutral">{course.statusLabel}</span>}
-      {course.majorType.map((type) => (
+      {types.map((type) => (
         <span key={type} className="ds-badge ds-badge--neutral">
           {type}
         </span>
@@ -57,7 +57,9 @@ function PickedItem({ course, onRemove }: { course: Course; onRemove: () => void
 export default function RegisterContent({ data }: { data: RegisterData }) {
   const { semesters, categoryTabs } = data;
   const [activeSemester, setActiveSemester] = useState(semesters[0]?.key ?? "");
+  /** 과목 구분 — 1차 탭, 그 아래 2차 탭 ("all" = 전체) */
   const [category, setCategory] = useState<string>("all");
+  const [subCategory, setSubCategory] = useState<string>("all");
   /** 고른 순서대로 쌓이는 과목 열쇠 (요약·플로팅 메뉴 순서) */
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [majorPopup, setMajorPopup] = useState<MajorPopupState | null>(null);
@@ -118,8 +120,16 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
   // 이 학기에 열리는 과목 (샘플은 모든 학기 "*")
   const semesterCourses = data.courses.filter((c) => c.semesterKey === "*" || c.semesterKey === activeSemester);
   // 과목 구분 탭은 이 학기에 과목이 있는 것만
-  const visibleTabs = categoryTabs.filter((t) => t.key === "all" || semesterCourses.some((c) => c.category === t.key));
-  const filteredCourses = category === "all" ? semesterCourses : semesterCourses.filter((course) => course.category === category);
+  const visibleTabs = categoryTabs.filter((t) => t.key === "all" || semesterCourses.some((c) => c.categories.some((p) => p.top === t.key)));
+  const subTabs = (visibleTabs.find((t) => t.key === category)?.subs ?? []).filter((s) =>
+    semesterCourses.some((c) => c.categories.some((p) => p.top === category && p.sub === s.key)),
+  );
+  /** 과목이 지금 고른 탭에 드는 줄 */
+  const pathsHere = (course: Course) => course.categories.filter((p) => p.top === category && (subCategory === "all" || p.sub === subCategory));
+  const filteredCourses = category === "all" ? semesterCourses : semesterCourses.filter((course) => pathsHere(course).length > 0);
+  /** 전공구분 — 같은 과목도 전공마다 달라서 2차 탭을 골랐을 때 그 줄의 3차 이름만 (옛 사이트와 같음) */
+  const majorTypes = (course: Course) =>
+    subCategory === "all" ? course.majorType : [...new Set(pathsHere(course).flatMap((p) => (p.badge ? [p.badge] : [])))];
   const selectedCourses = selectedIds
     .map((id) => semesterCourses.find((course) => course.id === id))
     .filter((course): course is Course => course !== undefined);
@@ -160,6 +170,7 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
     setSelectedIds([]);
     setNotice(null);
     setCategory("all");
+    setSubCategory("all");
     setMajorPopup(null);
   };
 
@@ -170,6 +181,12 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
 
   const changeCategory = (next: string) => {
     setCategory(next);
+    setSubCategory("all");
+    setMajorPopup(null);
+  };
+
+  const changeSubCategory = (next: string) => {
+    setSubCategory(next);
     setMajorPopup(null);
   };
 
@@ -265,13 +282,24 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
           <section className="ex-section">
             <h2 className="ex-section-title">과목 선택</h2>
             {/* 메인 공지사항 · 학사일정 · 실습공지와 같은 세그먼트 */}
-            <ButtonTabs
-              items={visibleTabs}
-              active={category}
-              onSelect={(key) => changeCategory(key)}
-              className="ds-tabs-box--segment rg-category-tabs"
-              ariaLabel="과목 구분"
-            />
+            <div className="rg-category">
+              <ButtonTabs
+                items={visibleTabs}
+                active={category}
+                onSelect={(key) => changeCategory(key)}
+                className="ds-tabs-box--segment rg-category-tabs"
+                ariaLabel="과목 구분"
+              />
+              {subTabs.length > 0 && (
+                <ButtonTabs
+                  items={[{ key: "all", label: "전체" }, ...subTabs]}
+                  active={subCategory}
+                  onSelect={changeSubCategory}
+                  className="ds-tabs-box--segment rg-category-tabs"
+                  ariaLabel="전공"
+                />
+              )}
+            </div>
 
             <div className="ex-pay rg-layout">
               <div className="rg-main">
@@ -320,7 +348,7 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                         </td>
                         <td className="is-left rg-name">{course.name}</td>
                         <td>
-                          <CourseBadges course={course} />
+                          <CourseBadges course={course} types={majorTypes(course)} />
                         </td>
                         <td>
                           {course.majors ? (
@@ -362,7 +390,7 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                           />
                           <span className="rg-card-title">
                             <span className="rg-card-name">{course.name}</span>
-                            {(course.majorType.length > 0 || course.statusLabel) && <CourseBadges course={course} />}
+                            {(majorTypes(course).length > 0 || course.statusLabel) && <CourseBadges course={course} types={majorTypes(course)} />}
                           </span>
                         </label>
                         <span className="rg-card-fee">{formatPrice(course.fee)}원</span>

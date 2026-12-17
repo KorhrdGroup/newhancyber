@@ -3,19 +3,14 @@
  * DB 에는 관리자 화면에서 바로 읽히도록 이름표(label)를 저장한다.
  */
 
+import { EDUCATION_LEVELS as LEVELS } from "./memberExtra";
+
 export const PHONE_PREFIXES = ["010", "011", "016", "017", "018", "019"] as const;
 
 export const EMAIL_DOMAINS = ["naver.com", "gmail.com", "daum.net", "hanmail.net", "yahoo.com"] as const;
 
-export const EDUCATION_LEVELS = [
-  { value: "high-school", label: "고등학교 졸업" },
-  { value: "college-2", label: "전문대학 졸업(2년제)" },
-  { value: "college-3", label: "전문대학 졸업(3년제)" },
-  { value: "university-enrolled", label: "대학교 재학" },
-  { value: "university-dropout", label: "대학교 중퇴" },
-  { value: "university-4", label: "대학교 졸업(4년제)" },
-  { value: "other", label: "기타" },
-] as const;
+/** 최종학력 — 졸업 · 중퇴 · 휴학 · 재학은 옆 칸(상태)으로 따로 받는다 (DB 058, 옛 사이트와 같음) */
+export const EDUCATION_LEVELS = LEVELS.map((l) => ({ value: l as string, label: l as string }));
 
 export const INTEREST_AREAS = [
   { value: "social-welfare", label: "사회복지" },

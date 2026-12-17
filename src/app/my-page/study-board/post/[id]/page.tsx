@@ -46,7 +46,7 @@ export default async function StudyBoardPostPage({ params }: { params: Promise<{
     if (!/^\d{1,9}$/.test(id)) notFound();
     const member = await getCurrentMember();
     if (!member) redirect(`/member/login?next=${encodeURIComponent(postHref(id))}`);
-    const post = await readStudyPost(member.memberId, Number(id));
+    const post = await readStudyPost(member.memberId, Number(id), !member.viewer);
     if (!post) notFound();
     const listHref = boardListHref[post.kind];
     return (

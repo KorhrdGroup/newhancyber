@@ -35,7 +35,7 @@ export default async function OngoingCourses() {
             ) : (
               <>
                 <PopupButton href="/popup/payment/p2611001">결제 내역</PopupButton>
-                <PopupButton href="/popup/print/enrollment/p2611001">수강확인서 출력</PopupButton>
+                <PopupButton href="/popup/print/enrollment/all">수강확인서 출력</PopupButton>
               </>
             )
           }
@@ -112,6 +112,16 @@ export default async function OngoingCourses() {
                   <div className="cr-card-progress">
                     <ProgressBar value={course.progress} />
                   </div>
+                  {course.isPractice && course.practiceSchedule && course.practiceSchedule.length > 0 && (
+                    <dl className="cr-card-info">
+                      {course.practiceSchedule.map((x) => (
+                        <div key={x.label}>
+                          <dt>{x.label}</dt>
+                          <dd>{x.value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
                   {course.isPractice && !course.practiceDocsDone && (
                     <p className="cr-alert">실습 과목은 사전 서류를 모두 내야 실습기관이 배정됩니다.</p>
                   )}

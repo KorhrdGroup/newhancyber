@@ -41,7 +41,10 @@ export default async function GradePopup({ params }: { params: Promise<{ courseI
   const db = await getMyGrade(courseId);
 
   if (db) {
-    const { course, needSurvey, attend, items, scored } = db;
+    const { course, needSurvey, attend, items, scored, appeal, resultIds } = db;
+    // 채점 끝난 시험 · 퀴즈는 이의신청 기간에 「답안 보기」(정답 · 해설) — 옛 gradeResult.asp 와 같게
+    const resultOpen = Boolean(appeal?.appealOpen);
+    const resultKind = (t: string) => t === "midterm" || t === "final" || t === "quiz";
     const grade = course.grade;
     if (needSurvey) {
       return (
@@ -131,12 +134,27 @@ export default async function GradePopup({ params }: { params: Promise<{ courseI
                       <td>{a.title}</td>
                       <td>
                         {a.score} / {a.maxScore}
+                        {resultIds.includes(a.id) && (
+                          <>
+                            {" "}
+                            <Link href={`/popup/exam-result/${course.id}/${a.id}`} className="ds-btn ds-btn--ghost ds-btn--sm">
+                              답안 보기
+                            </Link>
+                          </>
+                        )}
                       </td>
                     </tr>
                   ))
                 )}
               </tbody>
             </table>
+            {appeal && scored.some((a) => resultKind(a.type)) && (
+              <p className="pp-note ds-mt-12">
+                {resultOpen
+                  ? "시험 기간이 끝난 시험 · 퀴즈는 「답안 보기」에서 정답과 해설을 볼 수 있어요 (이의신청 기간에만)."
+                  : `시험 · 퀴즈의 정답과 해설은 이의신청 기간${appeal.appealStart && appeal.appealEnd ? `(${appeal.appealStart.replaceAll("-", ".")} ~ ${appeal.appealEnd.replaceAll("-", ".")})` : ""}에 볼 수 있어요.`}
+              </p>
+            )}
           </div>
         )}
       </PopupShell>

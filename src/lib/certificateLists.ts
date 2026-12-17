@@ -1,21 +1,12 @@
 import "server-only";
 import type { CertificateRow } from "@/components/my-page/myPageDataB";
 import { readEnrollments, type EnrollmentRow } from "./db/classroom";
-import { listMemberPayments } from "./db/payments";
+import { listMemberPayments, listTuitionPaid } from "./db/payments";
 
 /**
  * 마이페이지 「증명서 발급」 목록 — 로그인한 회원 자신의 수강 · 결제 (출력 창 src/app/popup/print/[docType]/[id]/page.tsx 와 같은 기준).
  */
 
-/**
- * 교육비 납입 증명서에 넣는 결제 — 연말정산용이라 보수적으로(Opus 리뷰 12/1):
- *  - 환불이 끝났거나 없는 결제만 (환불 접수 · 진행 중은 끝난 뒤 금액이 바뀌어 뺀다)
- *  - 평생교육바우처(나라 지원금)로 낸 결제는 뺀다 — 본인이 낸 교육비가 아니라서
- *  - 금액 = 결제 금액 − 환불 금액 > 0
- */
-export const TUITION_STATUSES = ["결제 완료", "부분 환불", "환불 반려", "환불 완료"];
-export const isTuitionPayment = (p: { paidAt?: string; status: string; method: string; paid: number; refunded: number }) =>
-  !!p.paidAt && TUITION_STATUSES.includes(p.status) && !p.method.includes("바우처") && p.paid - p.refunded > 0;
 /** 연도 주소 — 결제 번호(숫자)와 겹치지 않게 앞에 y (예: /popup/print/tuition/y2026) */
 export const tuitionYearId = (year: string) => `y${year}`;
 
@@ -25,19 +16,34 @@ const period = (e: EnrollmentRow) => `${e.studyStart} ~ ${e.studyEnd}`;
 export const isGraded = (e: EnrollmentRow) =>
   e.gradeConfirmed && (e.status === "수료" || e.status === "미수료") && e.totalScore !== null && !!e.grade;
 
-/** 수강 확인서 — 수강 중인 과목 (한 장에 모두 나온다) */
+/** 수강 확인서를 발급할 수 있는 수강 — 수강이 시작된 것 모두 (옛 stdConfirmList.asp: 수강 중 · 수료 · 미수료, 수강 대기는 뺌) */
+export const isConfirmable = (e: EnrollmentRow) => e.status === "수강 중" || e.status === "수료" || e.status === "미수료";
+const STATUS_TONE: Record<string, CertificateRow["tone"]> = { "수강 중": "brand", 수료: "success", 미수료: "danger" };
+
+/** 한 번에 발급할 수 있는 과목 수 — CertificatePicker.tsx 의 MAX 와 같게 */
+const DOC_MAX = 100;
+/** 출력 창 주소의 과목들 「62-75」 → 차수 번호들 (모양이 틀리거나 너무 많으면 null) */
+export function parseDocIds(id: string): number[] | null {
+  if (!/^\d{1,9}(-\d{1,9})*$/.test(id)) return null;
+  const ids = [...new Set(id.split("-").map(Number))].filter((n) => n > 0);
+  return ids.length > 0 && ids.length <= DOC_MAX ? ids : null;
+}
+
+const row = (e: EnrollmentRow) => ({ id: String(e.classId), term: e.semester, title: title(e), period: period(e), credit: e.credit });
+
+/** 수강 확인서 — 수강 중 · 수료 · 미수료 과목 (골라서 한 장으로) */
 export async function enrollmentRows(memberId: number): Promise<CertificateRow[]> {
   return (await readEnrollments(memberId))
-    .filter((e) => e.status === "수강 중")
-    .map((e) => ({ id: String(e.classId), term: e.semester, title: title(e), period: period(e), status: "수강 중", tone: "brand", printHref: "/popup/print/enrollment/all" }));
+    .filter(isConfirmable)
+    .map((e) => ({ ...row(e), status: e.status, tone: STATUS_TONE[e.status] ?? "neutral", printHref: `/popup/print/enrollment/${e.classId}` }));
 }
 
 /** 성적 증명서 — 성적이 확정된 과목만 발급, 나머지는 「성적 미확정」 */
 export async function transcriptRows(memberId: number): Promise<CertificateRow[]> {
   return (await readEnrollments(memberId)).map((e) =>
     isGraded(e)
-      ? { id: String(e.classId), term: e.semester, title: title(e), period: period(e), status: `성적 확정 (${e.grade})`, tone: "success", printHref: `/popup/print/transcript/${e.classId}` }
-      : { id: String(e.classId), term: e.semester, title: title(e), period: period(e), status: "성적 미확정", tone: "neutral" },
+      ? { ...row(e), status: `성적 확정 (${e.grade})`, tone: "success", printHref: `/popup/print/transcript/${e.classId}` }
+      : { ...row(e), status: "성적 미확정", tone: "neutral" },
   );
 }
 
@@ -51,11 +57,15 @@ export interface TuitionPaymentRow {
   status: string;
 }
 
-/** 교육비 납입 증명서 — 결제 건과 뗄 수 있는 해(결제일 기준, 최근 해부터) */
+/** 교육비 납입 증명서 — 결제 건과 뗄 수 있는 해(돈을 낸 날 기준, 최근 해부터). 무엇을 넣는지는 listTuitionPaid */
 export async function tuitionPayments(memberId: number): Promise<{ payments: TuitionPaymentRow[]; years: string[] }> {
-  const payments = (await listMemberPayments(memberId))
-    .filter(isTuitionPayment)
-    .map((p) => ({ id: p.id, title: p.title, paidAt: p.paidAt!, method: p.method, amount: p.paid - p.refunded, status: p.status }));
-  const years = [...new Set(payments.map((p) => p.paidAt.slice(0, 4)))].sort().reverse();
+  const [all, paid] = await Promise.all([listMemberPayments(memberId), listTuitionPaid(memberId)]);
+  const payments = all.flatMap((p) => {
+    const lines = paid.filter((l) => l.paymentId === p.id);
+    if (lines.length === 0) return [];
+    const [first, last] = [lines[0].paidAt, lines[lines.length - 1].paidAt];
+    return [{ id: p.id, title: p.title, paidAt: first === last ? first : `${first} ~ ${last}`, method: p.method, amount: lines.reduce((n, l) => n + l.amount, 0), status: p.status }];
+  });
+  const years = [...new Set(paid.map((l) => l.paidAt.slice(0, 4)))].sort().reverse();
   return { payments, years };
 }
