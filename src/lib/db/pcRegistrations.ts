@@ -92,6 +92,10 @@ export async function deleteMemberPc(memberId: number, pcId: number): Promise<bo
  * mine   — 지금 기기(hc_device)가 내가 쓰는 등록 기기인지 (아니면 3대가 다 찼거나 등록 전 — 막고 「PC 등록」 안내)
  * sameIp — 지금 IP 로 최근 90일 안에 들어온 다른 회원 기기가 있고, 그 회원이 나보다 먼저 등록했고(회원별 첫 등록,
  *          지운 줄 포함 — 지웠다 다시 등록해 순서를 뒤집지 못하게), 관리자 허용(ip_allowances)이 없으면 true.
+ *          허용에 인원(allowed_count, DB 036)이 있으면 이 IP 를 「쓸 수 있는」 회원(나 포함)이 그 인원 이하일 때만 통과,
+ *          인원이 비었으면(예전 승인) 예전처럼 통과. 쓸 수 있는 회원 = 최근 90일 안에 이 IP 로 들어온 회원 가운데
+ *          나보다 먼저 온 사람(막히지 않는 쪽) 또는 이 IP 허용을 받은 사람 — 나중에 와서 스스로 막힌 사람 · 허용 없는 휴대폰은
+ *          세지 않는다(Opus 리뷰 — 세 번째 사람이 한 번 들어왔다고 승인받은 사람까지 막히지 않게).
  *          ip 가 없거나 checkIp=false(휴대폰)면 보지 않는다.
  */
 export async function readPcGate(memberId: number, deviceId: string | null, ip: string | null, checkIp: boolean): Promise<{ mine: boolean; sameIp: boolean }> {
@@ -103,6 +107,18 @@ export async function readPcGate(memberId: number, deviceId: string | null, ip: 
     .input("ip", sql.NVarChar(45), ip && checkIp ? ip.slice(0, 45) : null).query<{ mine: boolean; sameIp: boolean }>(`
       DECLARE @myFirst DATETIME2(0) = (SELECT MIN(created_at) FROM dbo.pc_registrations WHERE member_id = @m);
       DECLARE @today DATE = CAST(SWITCHOFFSET(SYSDATETIMEOFFSET(), '+09:00') AS DATE);
+      -- 이 IP 를 쓸 수 있는 회원 수(나 포함) — 허용 인원(DB 036)과 견준다. 먼저 온 사람을 찾는 조건과 같은 90일 기준
+      DECLARE @ipUsers INT = 1 + (
+        SELECT COUNT(DISTINCT o.member_id)
+        FROM dbo.pc_registrations o
+        CROSS APPLY (SELECT MIN(x.created_at) AS firstAt FROM dbo.pc_registrations x WHERE x.member_id = o.member_id) f
+        WHERE @ip IS NOT NULL AND o.last_ip = @ip AND o.member_id <> @m AND o.last_seen_at >= DATEADD(DAY, -90, SYSDATETIME())
+          AND (f.firstAt < @myFirst OR (f.firstAt = @myFirst AND o.member_id < @m)
+            OR EXISTS (
+              SELECT 1 FROM dbo.ip_allowances oa
+              WHERE oa.member_id = o.member_id AND oa.ip = @ip AND oa.revoked_at IS NULL
+                AND (oa.start_date IS NULL OR oa.start_date <= @today)
+                AND (oa.end_date IS NULL OR oa.end_date >= @today))));
       SELECT
         CAST(CASE WHEN @d IS NOT NULL AND EXISTS (
           SELECT 1 FROM dbo.pc_registrations WHERE member_id = @m AND access_url = @d AND deleted_at IS NULL)
@@ -119,7 +135,8 @@ export async function readPcGate(memberId: number, deviceId: string | null, ip: 
             SELECT 1 FROM dbo.ip_allowances a
             WHERE a.member_id = @m AND a.ip = @ip AND a.revoked_at IS NULL
               AND (a.start_date IS NULL OR a.start_date <= @today)
-              AND (a.end_date IS NULL OR a.end_date >= @today))
+              AND (a.end_date IS NULL OR a.end_date >= @today)
+              AND (a.allowed_count IS NULL OR @ipUsers <= a.allowed_count))
           THEN 1 ELSE 0 END AS BIT) AS sameIp`);
   return r.recordset[0];
 }

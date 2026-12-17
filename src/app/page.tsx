@@ -7,7 +7,7 @@ import { kstDate } from "@/components/learning-support/DbBoard";
 import { isDbConfigured } from "@/lib/db/client";
 import { latestBoardPosts, type BoardListRow } from "@/lib/db/boardPosts";
 import { getRecruitingTerm } from "@/lib/courses";
-import { getLayoutSite, getMainSite } from "@/lib/site";
+import { callCentersOf, getLayoutSite, getMainSite } from "@/lib/site";
 /* 떠 있는 메뉴가 배너를 가리지 않게 하는 규칙이 기존 메인 스타일에 있어 같이 불러온다 */
 import "@/styles/home.css";
 
@@ -56,12 +56,13 @@ export default async function HomePage() {
     getLayoutSite(),
     getRecruitingTerm(),
   ]);
+  const centers = callCentersOf(info);
   return (
     <>
-      <SampleHome boardPosts={boardPosts} banners={banners} popups={popups} term={term} />
+      <SampleHome boardPosts={boardPosts} banners={banners} popups={popups} term={term} centers={centers} />
       {/* 모바일 맨 아래 SNS · 사업자 정보 (기존 메인과 같은 부품) */}
       <MobileSocialFooter info={info} />
-      <FloatingMenu />
+      <FloatingMenu phone={centers.registration.phone} />
     </>
   );
 }

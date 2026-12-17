@@ -57,7 +57,7 @@ export async function readScholarshipForm(memberId: number, paymentId: number): 
       JOIN dbo.classes cl ON cl.class_id = i.class_id
       JOIN dbo.courses co ON co.course_id = cl.course_id
       JOIN dbo.semesters s ON s.semester_id = cl.semester_id
-      WHERE i.payment_id = @p AND p.member_id = @m
+      WHERE i.payment_id = @p AND p.member_id = @m AND i.changed_to_item_id IS NULL  -- 과목 변경으로 취소된 옛 줄은 숨김 (DB 043)
       ORDER BY i.payment_item_id`),
   ]);
   const h = head.recordset[0];
@@ -170,7 +170,7 @@ export interface MemberScholarshipRow {
   semester: string;
   /** 신청할 때 대상 금액 */
   beforeAmount: number;
-  /** 감면된 금액 (승인일 때만 — 승인한 줄의 신청 때 금액 − 승인 후 금액) */
+  /** 감면된 금액 (승인일 때만 — 장학 승인으로 깎은 금액, 관리자 장학 관리와 같은 셈) */
   cutAmount: number | null;
   /** 신청 중 · 확인 중 · 승인 · 미승인 (LMS 장학 관리) */
   status: string;
@@ -187,9 +187,14 @@ export async function listMemberScholarships(memberId: number): Promise<MemberSc
               JOIN dbo.classes cl ON cl.class_id = i.class_id JOIN dbo.semesters se ON se.semester_id = cl.semester_id
               WHERE si.scholarship_id = s.scholarship_id ORDER BY si.payment_item_id), N'-') AS semester,
       s.before_amount AS beforeAmount,
-      CASE WHEN s.status = N'승인' THEN
-        (SELECT ISNULL(SUM(si.before_amount - si.after_amount), 0) FROM dbo.scholarship_items si
-         WHERE si.scholarship_id = s.scholarship_id AND si.after_amount IS NOT NULL) END AS cutAmount,
+      CASE WHEN s.status = N'승인' AND s.after_amount IS NOT NULL THEN
+        -- 관리자 장학 관리와 같은 셈: 장학 기록의 전 − 후 (신청 뒤 관리자가 금액을 고쳤어도 장학으로 깎은 것만), 기록 없는 옛 자료만 신청 때 − 승인 후
+        ISNULL(
+          (SELECT SUM(li.before_amount - li.after_amount)
+           FROM dbo.payment_change_logs l JOIN dbo.payment_change_log_items li ON li.log_id = l.log_id
+           WHERE l.payment_id = s.payment_id AND l.kind = N'장학'),
+          (SELECT ISNULL(SUM(si.before_amount - si.after_amount), 0) FROM dbo.scholarship_items si
+           WHERE si.scholarship_id = s.scholarship_id AND si.after_amount IS NOT NULL)) END AS cutAmount,
       s.status, CASE WHEN s.status = N'미승인' THEN s.reject_reason END AS rejectReason,
       REPLACE(CONVERT(CHAR(10), DATEADD(HOUR, 9, s.requested_at), 23), '-', '.') AS requestedAt
     FROM dbo.scholarships s

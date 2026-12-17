@@ -27,11 +27,17 @@
   line-height: 1.7;
   white-space: pre-wrap;
   word-break: keep-all;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  overflow-wrap: anywhere;
 }
+
+/* 본문이 길면 글자와 간격을 줄여 한 장에 다 넣는다 — 자르지 않는다 (certBodySize) */
+.body-mid .cert-title { margin: 50px 0 45px; }
+.body-mid .cert-body { margin-bottom: 45px; font-size: 17px; line-height: 1.65; }
+.body-long .cert-title { margin: 28px 0 28px; font-size: 48px; }
+.body-long .cert-items { gap: 6px; margin-bottom: 28px; font-size: 16px; }
+.body-long .cert-body { margin-bottom: 28px; font-size: 13px; line-height: 1.55; }
+.body-long .cert-date { margin-bottom: 28px; }
+.body-tiny .cert-body { font-size: 11px; line-height: 1.5; }
 .cert-date { margin: 0 0 40px; font-size: 18px; text-align: center; }
 .cert-issuer { margin: 0; font-size: 30px; font-weight: 700; text-align: center; }
 /* 기관명이 길면 한 줄에 들어가게 줄인다 (직인이 글자를 가리지 않게) */

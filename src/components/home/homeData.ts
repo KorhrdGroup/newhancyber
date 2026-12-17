@@ -13,6 +13,8 @@ export interface HeroSlide {
   desc: string;
   /** 오른쪽 그림 (바탕 투명) */
   art: string;
+  /** 휴대폰(폭 768px 이하 — hero.css 휴대폰 배치와 같은 경계) 그림 — 관리자 배너의 모바일 이미지(DB 036), 없으면 art */
+  artMobile?: string;
   /** 없으면 링크·자세히보기 없는 슬라이드 */
   href?: string;
 }
@@ -62,12 +64,6 @@ export const currentTerm: RecruitingTerm = {
   studyPeriod: "2026.11.12 ~ 2027.02.24",
   /** 수강신청 마감 (모바일 카운트다운) */
   applyDeadline: "2026-11-11T23:59:59+09:00",
-};
-
-/** 연락처 (실제 사이트 바닥글과 같은 값) */
-export const phones = {
-  registration: "1661-7769",
-  support: "1661-7768",
 };
 
 export interface CourseOpening {

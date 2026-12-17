@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import SocialLink from "@/components/common/SocialLink";
 import { useMobileMenu } from "@/components/layout/MobileMenuContext";
 import { KAKAO_CHANNEL_URL } from "@/lib/contact";
-import { phones, quickMenuLinks, socialLinks } from "./homeData";
+import { quickMenuLinks, socialLinks } from "./homeData";
 
 /** 이 높이(px) 이상 스크롤하면 TOP 버튼을 보인다 */
 const TOP_BUTTON_THRESHOLD = 300;
@@ -14,7 +14,7 @@ const TOP_BUTTON_THRESHOLD = 300;
  * 데스크톱 플로팅 메뉴(빠른 메뉴·빠른 상담·소셜·TOP) + 모바일 하단 플로팅 메뉴.
  * 모바일 사이드바가 열려 있으면 둘 다 숨긴다.
  */
-export default function FloatingMenu() {
+export default function FloatingMenu({ phone }: { /** 수강신청 문의 번호 (관리자 「기본정보 관리」) */ phone: string }) {
   const { isOpen: isSidebarOpen } = useMobileMenu();
   const [showTop, setShowTop] = useState(false);
 
@@ -50,8 +50,8 @@ export default function FloatingMenu() {
               <div className="consultation-subtitle">처음 오셨나요?</div>
               <div className="consultation-title">빠른 상담</div>
               {/* 원본처럼 줄을 나눠 크게 보여 준다 (하이픈 뒤에서 줄바꿈) */}
-              <a href={`tel:${phones.registration}`} className="consultation-phone">
-                {phones.registration.split(/(?<=-)/).map((part) => (
+              <a href={`tel:${phone}`} className="consultation-phone">
+                {phone.split(/(?<=-)/).map((part) => (
                   <div key={part} className="phone-number">
                     {part}
                   </div>
@@ -85,7 +85,7 @@ export default function FloatingMenu() {
 
       {/* 모바일 아래 바: 바닥에 붙은 초록 · 노랑 · 파랑 세 칸 */}
       <div className={`mobile-bottom-floating-menu${hidden}`}>
-        <a href={`tel:${phones.registration}`} className="mobile-floating-btn mobile-floating-btn-phone">
+        <a href={`tel:${phone}`} className="mobile-floating-btn mobile-floating-btn-phone">
           <img src="/resources/images/mobile/mobile-phone.png" alt="" className="mobile-floating-icon" />
           <span className="mobile-floating-text">전화상담</span>
         </a>

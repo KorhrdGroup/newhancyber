@@ -3,9 +3,11 @@ import { getMyCourseRoom } from "@/lib/classroom";
 import { isDbConfigured } from "@/lib/db/client";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate } from "@/lib/pcGate";
+import { isExamWeek } from "@/lib/weeks";
 import PcGateNotice from "./PcGateNotice";
 import { Badge, ProgressBar } from "./ClassroomUI";
 import { TodoButton } from "./PopupActions";
+import ReferenceFile from "./ReferenceFile";
 import PopupButton from "./PopupButton";
 import { assessmentLabels, type Assessment } from "./classroomData";
 
@@ -33,7 +35,7 @@ function assessmentHref(courseId: string, a: Assessment, isDb: boolean) {
  * DB 화면: 출석은 합계, 차시는 열린 날 기준(학습 가능 / 예정) — 차시별 학습 · 주차별 출석 기록 표가 아직 없다.
  */
 export default async function CourseRoom({ courseId, mode }: { courseId: string; mode: "study" | "review" }) {
-  const { course, lessons, attendance, attendSummary, assessments } = await getMyCourseRoom(courseId, mode);
+  const { course, lessons, attendance, attendSummary, assessments, referenceFileId } = await getMyCourseRoom(courseId, mode);
   // 같은 IP 막기 · 등록 기기 확인 (DB 009 · 032) — 내 수강인지 본 뒤에
   const member = isDbConfigured() ? await getCurrentMember() : null;
   const gate = member ? await checkPcGate(member.memberId) : "ok";
@@ -73,7 +75,7 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
             {course.status && <Badge>{course.status}</Badge>}
             <Badge tone="brand">{course.category}</Badge>
             <span>{course.credit}학점</span>
-            {isReview && <Badge tone="neutral">{`복습 중 · ~${course.reviewEnd}`}</Badge>}
+            {isReview && <Badge tone="neutral">{course.reviewEnd ? `복습 중 · ~${course.reviewEnd}` : "복습 중"}</Badge>}
           </div>
           <h2 className="cr-card-title cr-room-title">
             {course.title}
@@ -115,15 +117,16 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
             ))}
             {isDbRoom ? (
               <>
-                {/* 학습 게시판 · 자료실은 마이페이지 화면으로 — 이 과목(차수)으로 거른 목록 (학습 Q&A 는 게시판 탭에서) */}
+                {/* 학습 게시판 · 자료실은 마이페이지 화면으로 — 이 과목(차수)으로 거른 목록 (학습 Q&A · 자료실은 게시판 탭에서) */}
                 <Link href={`/my-page/study-board?c=${course.id}`} className="cr-shortcut">
                   <ShortcutIcon src={`${CB_ICON}/cb-icon-chat-person.png`} />
                   학습 게시판
                 </Link>
-                <Link href={`/my-page/study-board/materials?c=${course.id}`} className="cr-shortcut">
+                {/* 옛 사이트처럼 과목에 올린 참고 자료 파일을 바로 받는다 */}
+                <ReferenceFile fileId={referenceFileId}>
                   <ShortcutIcon src={`${CB_ICON}/cb-icon-books.png`} />
                   참고자료
-                </Link>
+                </ReferenceFile>
               </>
             ) : (
               <>
@@ -249,8 +252,18 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
               {weeks.map((week) => {
                 const inWeek = lessons.filter((l) => l.week === week);
                 return inWeek.map((lesson, i) => (
-                    <tr key={lesson.id} className={lesson.status === "학습 중" ? "is-current" : undefined}>
-                      {i === 0 && <td rowSpan={inWeek.length}>{week}주차</td>}
+                    <tr key={lesson.id} className={lesson.status === "학습 중" && !lesson.ended ? "is-current" : undefined}>
+                      {i === 0 && (
+                        <td rowSpan={inWeek.length}>
+                          {week}주차
+                          {!isReview && lesson.endDate && (
+                            <small className="cr-lesson-until">
+                              출석 {lesson.openDate.slice(5)} ~ {lesson.endDate.slice(5)}
+                              {isExamWeek(week) && " 18시"}
+                            </small>
+                          )}
+                        </td>
+                      )}
                       <td>{lesson.order}차시</td>
                       <td className="is-left">{lesson.title}</td>
                       <td>
@@ -258,6 +271,7 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
                       </td>
                       <td>
                         <Badge>{lesson.status}</Badge>
+                        {!isReview && lesson.ended && (lesson.status === "미학습" || lesson.status === "학습 중") && <small className="cr-lesson-until">출석 기간 지남</small>}
                       </td>
                       <td>
                         {lesson.status === "예정" && !isReview ? (
@@ -267,9 +281,15 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
                         ) : (
                           <PopupButton
                             href={`/popup/lesson/${course.id}/${lesson.id}`}
-                            className={`ds-btn ds-btn--sm ${lesson.status === "학습 중" ? "ds-btn--primary" : "ds-btn--secondary"}`}
+                            className={`ds-btn ds-btn--sm ${lesson.status === "학습 중" && !lesson.ended ? "ds-btn--primary" : "ds-btn--secondary"}`}
                           >
-                            {isReview || lesson.status === "완료" ? "다시 보기" : lesson.status === "학습 중" ? "이어 보기" : "학습하기"}
+                            {isReview || lesson.status === "완료"
+                              ? "다시 보기"
+                              : lesson.ended && lesson.status !== "학습 가능"
+                                ? "복습하기"
+                                : lesson.status === "학습 중"
+                                  ? "이어 보기"
+                                  : "학습하기"}
                           </PopupButton>
                         )}
                       </td>

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { saveExamDraftAction, submitExamAction } from "@/app/popup/exam/actions";
 import type { ExamQuestion } from "../classroomData";
 import { closePopup } from "../PopupActions";
+import QuestionImage from "../QuestionImage";
 
 /** 답을 바꾼 뒤 이만큼 조용하면 서버에 저장한다 (ms) */
 const SAVE_DELAY = 1500;
@@ -53,7 +54,7 @@ export default function ExamSheet({
   const hasDb = db !== undefined;
   const timed = startSeconds !== null;
   const [left, setLeft] = useState(startSeconds ?? 0);
-  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed" | "closed" | "late" | "done">("idle");
+  const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "failed" | "closed" | "late" | "done" | "login">("idle");
   const [timeUp, setTimeUp] = useState(false);
   const dirty = useRef(false);
   /** 다음 저장까지 기다릴 시간 — 고르는 답은 바로(옛 사이트처럼), 글로 쓰는 답은 잠시 쉬었다가 */
@@ -113,10 +114,10 @@ export default function ExamSheet({
     if (!db || !dirty.current || sentRef.current) return;
     const t = setTimeout(async () => {
       setSaveState("saving");
-      let next: "saved" | "failed" | "closed" | "late" | "done" = "failed";
+      let next: "saved" | "login" | "failed" | "closed" | "late" | "done" = "failed";
       try {
         const r = await saveExamDraftAction(db.classId, db.assessmentId, payloadOf(answers));
-        next = r.ok ? "saved" : r.late ? "late" : r.closed ? "closed" : r.submitted ? "done" : "failed";
+        next = r.ok ? "saved" : r.needLogin ? "login" : r.late ? "late" : r.closed ? "closed" : r.submitted ? "done" : "failed";
       } catch {
         next = "failed";
       }
@@ -205,12 +206,16 @@ export default function ExamSheet({
               {q.no}. {q.text}
               {q.score !== undefined && <span className="pp-note"> ({q.score}점)</span>}
             </legend>
+            <QuestionImage imageKey={q.images?.q} alt={`${q.no}번 문제 그림`} />
             {q.options.length > 0 ? (
               <div className="pp-options">
                 {q.options.map((opt, i) => (
                   <label key={i} className="ds-check">
                     <input type="radio" name={`q${q.no}`} checked={answers[q.no] === i} disabled={timeUp} onChange={() => changeAnswer(q.no, i)} />
-                    {["①", "②", "③", "④", "⑤", "⑥"][i] ?? `${i + 1}.`} {opt}
+                    <span>
+                      {["①", "②", "③", "④", "⑤", "⑥"][i] ?? `${i + 1}.`} {opt}
+                      <QuestionImage imageKey={q.images?.[`c${i + 1}`]} alt={`보기 ${i + 1} 그림`} />
+                    </span>
                   </label>
                 ))}
               </div>
@@ -267,7 +272,7 @@ export default function ExamSheet({
           </nav>
         ) : null}
         {db && saveState !== "idle" && !timeUp && (
-          <p className={`pp-note${saveState === "failed" || saveState === "closed" || saveState === "late" || saveState === "done" ? " ds-text-danger" : ""}`} role="status">
+          <p className={`pp-note${saveState === "failed" || saveState === "login" || saveState === "closed" || saveState === "late" || saveState === "done" ? " ds-text-danger" : ""}`} role="status">
             {saveState === "saving"
               ? "답을 저장하는 중…"
               : saveState === "saved"
@@ -278,6 +283,8 @@ export default function ExamSheet({
                   ? "시험 시간이 끝나 답을 더 저장할 수 없어요. 시간 안에 저장된 답으로 제출돼요."
                   : saveState === "closed"
                     ? "지금은 답을 저장할 수 없어요(참여 기간이 끝났거나 수강 상태가 바뀌었어요). 지금 답안을 제출해 주세요."
+                    : saveState === "login"
+                    ? "로그인이 풀려 답이 저장되지 않아요. 다시 로그인한 뒤 시험 창을 새로 열어 주세요. 시간 안에 저장된 답은 남아 있어요."
                     : "답을 저장하지 못했어요. 인터넷 연결을 확인해 주세요."}
           </p>
         )}

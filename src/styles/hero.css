@@ -41,6 +41,8 @@
   font-size: clamp(15px, 1.1vw, 20px);
   font-weight: 700;
 }
+/* 모바일 그림이 있는 배너의 picture — 안의 img 가 그대로 flex 칸이 되게 (DB 036) */
+.hb-art-pic { display: contents; }
 .hb-art { flex: none; height: 68%; width: auto; max-width: 42%; object-fit: contain; pointer-events: none; }
 
 /* 폰: 글자 위, 그림 오른쪽 아래 (예전 모바일 배너 3:2 구성) */

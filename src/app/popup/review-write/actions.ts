@@ -2,7 +2,7 @@
 
 import { createCourseReview } from "@/lib/db/reviews";
 import { getCurrentMember } from "@/lib/memberAuth";
-import { REVIEW_BODY_MAX, REVIEW_BODY_MIN, REVIEW_TITLE_MAX, starLine } from "@/lib/reviewRules";
+import { REVIEW_BODY_MAX, REVIEW_BODY_MIN, REVIEW_TITLE_MAX } from "@/lib/reviewRules";
 
 export interface ReviewActionResult {
   ok: boolean;
@@ -35,7 +35,7 @@ export async function writeReview(formData: FormData): Promise<ReviewActionResul
   if (body.length > REVIEW_BODY_MAX) return { ok: false, field: "body", message: `후기는 ${REVIEW_BODY_MAX}자까지 적을 수 있어요.` };
 
   try {
-    const r = await createCourseReview(member.memberId, classId, title, `${starLine(stars)}\n\n${body}`);
+    const r = await createCourseReview(member.memberId, classId, title, body, stars);
     if (r.result === "notMine") return { ok: false, message: "수강을 마친 과목에만 후기를 쓸 수 있어요." };
     if (r.result === "already") return { ok: false, postId: r.postId, message: "이 과목에는 이미 후기를 썼어요." };
     return { ok: true, postId: r.postId, message: "후기를 올렸어요. 수강신청 › 수강후기에서 볼 수 있어요." };

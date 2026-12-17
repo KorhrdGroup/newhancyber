@@ -72,14 +72,11 @@ export const voucherSteps = [
 export const VOUCHER_SITE = "https://www.lllcard.kr/main/main/mainView.do";
 
 export const supportContacts = {
-  registration: "1661-7769",
-  learning: "1661-7768",
   email: "hpsedu20@naver.com",
 };
 
-/* ---------- 아이디·비밀번호 찾기 결과 ---------- */
-// TODO: API 찾기 결과 (지금은 샘플)
-export const sampleFoundUser = { maskedId: "hong***", joinedAt: "2024.03.15", maskedPhone: "010-****-5678" };
+/* ---------- 비밀번호 재발급 결과 — 업체 연결 전 예시(실제 사이트에는 안 보임) ---------- */
+export const sampleFoundUser = { maskedPhone: "010-****-5678" };
 
 /* ---------- 결제 현황: 장학 현황 ---------- */
 export type ScholarshipStatus = "지급 완료" | "지급 예정" | "심사 중";

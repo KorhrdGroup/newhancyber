@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "내 정보 수정 - 마이페이지"
 
 /** 저장된 회원 정보 → 화면 칸 (전화 「010-1234-5678」, 이메일 「a@b.com」, 학력은 보기 글 → 값) */
 async function loadMember(): Promise<ProfileFormMember> {
-  if (!isDbConfigured()) return { ...sampleMember, schoolName: "", major: "", residentMasked: null, residentEditable: false };
+  if (!isDbConfigured()) return { ...sampleMember, schoolName: "", major: "", extra: undefined, residentMasked: null, residentEditable: false };
   const member = await getCurrentMember();
   if (!member) redirect(`/member/login?next=${encodeURIComponent("/my-page/profile")}`);
   // 1단계 비밀번호 확인(10분)을 거치지 않았으면 1단계로
@@ -40,6 +40,15 @@ async function loadMember(): Promise<ProfileFormMember> {
     education: EDUCATION_LEVELS.find((e) => e.label === p.educationLevel)?.value ?? "",
     schoolName: p.schoolName ?? "",
     major: p.major ?? "",
+    extra: {
+      educationStatus: p.educationStatus,
+      graduatedOn: p.graduatedOn,
+      degreePurpose: p.degreePurpose,
+      degreePurposeEtc: p.degreePurposeEtc,
+      hopeMajor: p.hopeMajor,
+      hopeMajorEtc: p.hopeMajorEtc,
+      qualifications: p.qualifications,
+    },
     smsConsent: p.smsAgree,
     emailConsent: p.emailAgree,
     residentMasked: hasNo ? (resident?.masked ?? "저장됨") : null,

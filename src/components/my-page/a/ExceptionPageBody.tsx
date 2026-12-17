@@ -28,7 +28,7 @@ export default async function ExceptionPageBody({ type }: { type: ExceptionType 
 export function ExceptionLoginNeeded() {
   return (
     <div className="cr-empty">
-      <p>각종 예외 신청은 로그인한 뒤 이용할 수 있어요.</p>
+      <p>로그인한 뒤 신청할 수 있어요.</p>
       <p className="ds-mt-16">
         <Link href="/member/login" className="ds-btn ds-btn--primary">
           로그인

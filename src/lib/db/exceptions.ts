@@ -18,8 +18,13 @@ export interface NewException {
   endDate: string;
   caseType: CaseType | null;
   partnerLoginId: string | null;
+  /** 중복 PC — 이 IP 를 함께 쓰는 인원(나 포함, 2~10, DB 036). 승인되면 ip_allowances 로 옮겨진다 */
+  allowedCount: number | null;
   requestIp: string | null;
   file: { docType: string | null; fileName: string; contentType: string; data: Buffer } | null;
+  /** 공결 · 추가 시험 신청 — 고른 차수 · 주차 (member_exception_classes · _weeks, DB 042) */
+  classIds?: number[];
+  weekNos?: number[];
 }
 
 /** 같은 내용을 이 초 안에 또 보내면(두 번 누름) 새로 넣지 않고 앞의 것을 돌려준다 */
@@ -54,11 +59,21 @@ export async function createException(x: NewException): Promise<number> {
       .input("end", sql.Date, x.endDate)
       .input("caseType", sql.NVarChar(10), x.caseType)
       .input("partner", sql.NVarChar(50), x.partnerLoginId)
-      .input("ip", sql.NVarChar(45), x.requestIp).query<{ id: number }>(`
-        INSERT INTO dbo.member_exceptions (member_id, kind, content, start_date, end_date, case_type, partner_login_id, request_ip)
+      .input("ip", sql.NVarChar(45), x.requestIp)
+      .input("allowed", sql.TinyInt, x.allowedCount).query<{ id: number }>(`
+        INSERT INTO dbo.member_exceptions (member_id, kind, content, start_date, end_date, case_type, partner_login_id, request_ip, allowed_count)
         OUTPUT inserted.exception_id AS id
-        VALUES (@m, @kind, @content, @start, @end, @caseType, @partner, @ip)`);
+        VALUES (@m, @kind, @content, @start, @end, @caseType, @partner, @ip, @allowed)`);
     const id = r.recordset[0].id;
+    // 공결 · 추가 시험 신청의 과목 · 주차를 표로도 (DB 042 — 관리자 공결 처리 · 추가 시험 부여가 읽는다, content 글은 그대로)
+    for (const classId of x.classIds ?? []) {
+      await new sql.Request(tx).input("id", sql.Int, id).input("c", sql.Int, classId).query(`
+        INSERT INTO dbo.member_exception_classes (exception_id, class_id) VALUES (@id, @c)`);
+    }
+    for (const week of x.weekNos ?? []) {
+      await new sql.Request(tx).input("id", sql.Int, id).input("w", sql.TinyInt, week).query(`
+        INSERT INTO dbo.member_exception_weeks (exception_id, week_no) VALUES (@id, @w)`);
+    }
     if (x.file) {
       await new sql.Request(tx)
         .input("id", sql.Int, id)
@@ -91,13 +106,16 @@ export interface ExceptionListRow {
 const KST = (col: string) => `CONVERT(CHAR(10), DATEADD(HOUR, 9, ${col}), 102)`;
 const DAY = (col: string) => `CONVERT(CHAR(10), ${col}, 102)`;
 
-/** 이 회원의 신청 (최근 것부터) */
-export async function listMyExceptions(memberId: number): Promise<ExceptionListRow[]> {
+/**
+ * 이 회원의 신청 (최근 것부터) — kinds 의 구분만.
+ * 「각종 예외 신청」 결과는 공인인증서 예외 · 중복 PC 등록, 「공결 신청」 결과는 공결 · 추가 시험 신청 (exceptionOptions.ts 의 MENU_KINDS)
+ */
+export async function listMyExceptions(memberId: number, kinds: readonly ExceptionKind[]): Promise<ExceptionListRow[]> {
   const pool = await getPool();
-  const r = await pool.request().input("m", sql.Int, memberId).query<ExceptionListRow>(`
+  const r = await pool.request().input("m", sql.Int, memberId).input("kinds", sql.NVarChar(200), kinds.join("|")).query<ExceptionListRow>(`
     SELECT TOP (200) exception_id AS exceptionId, kind, ${DAY("start_date")} AS startDate, ${DAY("end_date")} AS endDate,
       status, ${KST("created_at")} AS createdAt, ${KST("processed_at")} AS processedAt
-    FROM dbo.member_exceptions WHERE member_id = @m
+    FROM dbo.member_exceptions WHERE member_id = @m AND kind IN (SELECT value FROM STRING_SPLIT(@kinds, N'|'))
     ORDER BY exception_id DESC`);
   return r.recordset;
 }

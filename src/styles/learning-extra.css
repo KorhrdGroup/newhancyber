@@ -50,14 +50,12 @@
 
 /* ---------- 수강지원프로그램 (표 + 선택/전체 다운로드) ---------- */
 .lx-program-table { table-layout: fixed; }
-.lx-program-col-name { width: 260px; }
+.lx-program-col-name { width: 320px; }
 .lx-program-col-down { width: 120px; }
-.lx-program-col-check { width: 64px; }
 .lx-program-name { display: inline-flex; align-items: center; gap: var(--space-12); font-weight: 600; color: var(--color-text-strong); }
 .lx-program-name img { flex-shrink: 0; width: 24px; height: 24px; object-fit: contain; }
 .lx-program-desc { color: var(--color-text-secondary); }
-.lx-program-check { width: 18px; height: 18px; vertical-align: middle; accent-color: var(--color-bg-brand); cursor: pointer; }
-.lx-program-actions { display: flex; justify-content: flex-end; gap: var(--space-8); margin-top: var(--space-16); }
+.lx-spec-table { min-width: 640px; word-break: keep-all; }
 
 /* ---------- 원격지원 (STEP 소제목 + 연락처 카드 + 바로가기 버튼) ---------- */
 .lx-step-label { margin-right: var(--space-8); color: var(--color-text-brand); }
@@ -132,8 +130,8 @@
   border-radius: var(--radius-8);
   background: var(--color-bg-brand-subtle);
 }
-.lx-answer-head { display: flex; align-items: baseline; gap: var(--space-8); }
-.lx-answer-head strong { font-size: 16px; color: var(--color-text-brand); }
+.lx-answer-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); }
+.lx-answer-head strong { font-size: 16px; color: var(--color-text-brand); min-width: 0; overflow-wrap: anywhere; }
 .lx-answer-head .lx-post-meta { margin-top: 0; }
 .lx-answer-result { font-weight: 600; color: var(--color-text-strong); }
 .lx-answer-result--danger { color: var(--color-text-danger); }
@@ -141,6 +139,10 @@
 /* 답변 대기: 두 줄 모두 같은 크기의 작은 글씨, 첫 줄만 굵게 */
 .lx-answer--waiting p { font-size: 14px; line-height: 1.6; color: var(--color-text-secondary); }
 .lx-answer--waiting p:first-child { font-weight: 700; color: var(--color-text-default); }
+
+/* 답변 전 내 질문 — 고치기 · 지우기 */
+.lx-question-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-8); margin-top: var(--space-12); }
+.lx-question-actions p { margin-right: auto; font-size: 14px; }
 
 .lx-field + .lx-field { margin-top: var(--space-20); }
 .lx-textarea { min-height: 240px; }
@@ -286,6 +288,7 @@
 .lx-doc-dl:hover { color: var(--color-text-strong); text-decoration-color: currentColor; }
 /* 서식 파일이 아직 없을 때 (운영팀이 서식을 주면 내려받기 링크로) */
 .lx-doc-wait { font-size: 14px; color: var(--color-text-secondary); }
+.lx-doc-links { display: inline-flex; flex-wrap: wrap; gap: var(--space-4); justify-content: center; }
 .lx-doc-submit .ds-btn { min-width: 96px; }
 
 /* ---------- 실습 안내 4종 (사회복지사·보육교사·한국어교원·평생교육사) ---------- */
@@ -551,7 +554,7 @@
 .lx-article-meta > div { display: flex; gap: var(--space-8); }
 .lx-article-meta dt { font-weight: 600; color: var(--color-text-default); }
 .lx-article-meta dd { color: var(--color-text-secondary); }
-.lx-article-file { color: var(--color-text-brand); text-decoration: underline; text-underline-offset: 2px; }
+.lx-article-file { color: var(--color-text-brand); text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; word-break: break-all; }
 .lx-article-files { display: inline-flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
 /* DB 게시판 본문 — 글자 그대로, 줄바꿈만 살린다 (HTML 로 넣지 않는다) */
 .lx-article-text { white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -613,7 +616,7 @@
   .lx-article-body { padding-top: var(--space-24); padding-bottom: var(--space-24); font-size: 15px; }
   .lx-article-actions .ds-btn { width: 100%; }
 
-  /* 폰: 설명 칸은 숨기고 이름 · 다운로드 · 선택만 한 화면에 */
+  /* 폰: 설명 칸은 숨기고 이름 · 다운로드만 한 화면에 */
   .lx-program-table { table-layout: auto; }
   .lx-program-table th:nth-child(2),
   .lx-program-desc { display: none; }
@@ -621,10 +624,7 @@
   .lx-program-table colgroup { display: none; }
   .lx-program-table th:nth-child(3),
   .lx-program-table td:nth-child(3) { width: 88px; }
-  .lx-program-table th:nth-child(4),
-  .lx-program-table td:nth-child(4) { width: 44px; padding-left: 0; padding-right: 0; }
   .lx-program-name { gap: var(--space-8); font-size: 13px; }
-  .lx-program-actions .ds-btn { flex: 1; }
   .lx-remote-contacts,
   .lx-remote-buttons { grid-template-columns: 1fr; }
   .lx-remote-contacts .ds-stat-value { font-size: 16px; }

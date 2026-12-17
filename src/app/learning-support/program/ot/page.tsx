@@ -3,7 +3,7 @@ import Link from "next/link";
 import { Fragment } from "react";
 import SectionTabs, { programTabs } from "@/components/learning-support/extra/SectionTabs";
 import StepDivider from "@/components/learning-support/extra/StepDivider";
-import { SUPPORT_PHONE } from "@/lib/contact";
+import { callCentersOf, getLayoutSite } from "@/lib/site";
 import DraftNote from "@/components/common/DraftNote";
 
 export const metadata: Metadata = { title: "학습자 OT" };
@@ -63,7 +63,8 @@ const sections: { title: string; icon: string; items: string[]; links?: { label:
   },
 ];
 
-export default function LearningOtPage() {
+export default async function LearningOtPage() {
+  const { support } = callCentersOf((await getLayoutSite()).info);
   return (
     <main className="wrapper">
       <SectionTabs items={programTabs} underHeader />
@@ -106,7 +107,7 @@ export default function LearningOtPage() {
         ))}
 
         <p className="lx-callout">
-          학습 중 궁금한 점은 1:1 문의 또는 학습지원센터({SUPPORT_PHONE})로 문의해 주세요.
+          학습 중 궁금한 점은 1:1 문의 또는 학습지원센터({support.phone})로 문의해 주세요.
         </p>
       </div>
     </main>

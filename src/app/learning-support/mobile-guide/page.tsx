@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SectionTabs, { mobileGuideTabs } from "@/components/learning-support/extra/SectionTabs";
-import { SUPPORT_PHONE } from "@/lib/contact";
+import { callCentersOf, getLayoutSite } from "@/lib/site";
 import DraftNote from "@/components/common/DraftNote";
 
 export const metadata: Metadata = { title: "모바일학습가이드" };
@@ -48,7 +48,8 @@ const sections: { title: string; items: string[] }[] = [
   },
 ];
 
-export default function LearningMobileGuidePage() {
+export default async function LearningMobileGuidePage() {
+  const { support } = callCentersOf((await getLayoutSite()).info);
   return (
     <main className="wrapper">
       <SectionTabs items={mobileGuideTabs} underHeader />
@@ -106,7 +107,7 @@ export default function LearningMobileGuidePage() {
         <p className="lx-callout">
           학습자 PC 등록은 <Link href="/my-page/pc">마이페이지 &gt; 내 정보 &gt; PC 등록</Link>에서, 공동인증서는{" "}
           <Link href="/learning-support/mobile-guide/certificate">공동인증서 안내</Link>에서 확인해 주세요. 그 밖에 궁금한 점은
-          학습지원센터({SUPPORT_PHONE})로 문의해 주세요.
+          학습지원센터({support.phone})로 문의해 주세요.
         </p>
       </div>
     </main>

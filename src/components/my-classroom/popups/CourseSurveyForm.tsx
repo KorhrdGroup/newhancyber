@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { submitSurveyAction } from "@/app/popup/survey/actions";
 
@@ -19,8 +18,16 @@ const TEXT_MAX = 2000;
  * 강의 평가 (DB) — LMS 설문 관리의 문항 그대로: 하나 고르기 · 여러 개 고르기 · 글쓰기.
  * 보기 번호는 1부터 센다 (LMS 결과가 choices_json 을 그렇게 읽는다). 필수 문항을 비우면 그 문항으로 옮겨 안내한다.
  */
-export default function CourseSurveyForm({ classId, questions }: { classId: number; questions: SurveyFormQuestion[] }) {
-  const router = useRouter();
+export default function CourseSurveyForm({
+  classId,
+  questions,
+  next = null,
+}: {
+  classId: number;
+  questions: SurveyFormQuestion[];
+  /** 평가하러 오기 전에 보던 학습 · 시험 창 */
+  next?: string | null;
+}) {
   const [choices, setChoices] = useState<Record<number, number[]>>({});
   const [texts, setTexts] = useState<Record<number, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -30,8 +37,8 @@ export default function CourseSurveyForm({ classId, questions }: { classId: numb
   const pick = (q: SurveyFormQuestion, n: number, on: boolean) =>
     setChoices((c) => {
       const cur = c[q.questionId] ?? [];
-      const next = q.questionType === "하나" ? [n] : on ? [...new Set([...cur, n])] : cur.filter((x) => x !== n);
-      return { ...c, [q.questionId]: next };
+      const picked = q.questionType === "하나" ? [n] : on ? [...new Set([...cur, n])] : cur.filter((x) => x !== n);
+      return { ...c, [q.questionId]: picked };
     });
 
   const submit = (e: React.FormEvent) => {
@@ -54,7 +61,6 @@ export default function CourseSurveyForm({ classId, questions }: { classId: numb
       const r = await submitSurveyAction(classId, answers);
       if (r.ok) {
         setDone(r.message);
-        router.refresh();
       } else setError(r.message);
     });
   };
@@ -64,8 +70,8 @@ export default function CourseSurveyForm({ classId, questions }: { classId: numb
       <div className="pp-box" role="status">
         <p className="pp-text">{done}</p>
         <div className="pp-actions">
-          <Link href={`/popup/grade/${classId}`} className="ds-btn ds-btn--primary">
-            성적 보기
+          <Link href={next ?? `/popup/grade/${classId}`} className="ds-btn ds-btn--primary">
+            {next ? (next.startsWith("/popup/exam/") ? "시험으로 돌아가기" : "학습으로 돌아가기") : "성적 보기"}
           </Link>
         </div>
       </div>

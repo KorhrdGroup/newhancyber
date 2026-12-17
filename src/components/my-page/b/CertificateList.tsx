@@ -2,6 +2,7 @@ import PageTabs from "@/components/common/PageTabs";
 import { Badge } from "@/components/my-classroom/ClassroomUI";
 import PopupButton from "@/components/my-classroom/PopupButton";
 import { certificateTabs, type CertificateRow } from "../myPageDataB";
+import CertificatePicker from "./CertificatePicker";
 import Guide from "./Guide";
 
 /** U32 증명서 발급 — 과목별 목록 (수강 확인서·성적 증명서·수료증) */
@@ -10,11 +11,14 @@ export default function CertificateList({
   rows,
   emptyText,
   actions,
+  printBase,
 }: {
   guide: React.ReactNode[];
   rows: CertificateRow[];
   emptyText: string;
   actions?: React.ReactNode;
+  /** 있으면 과목을 골라 한 장으로 발급받는 목록 (수강 확인서 · 성적 증명서) — 출력 창 주소 앞부분 */
+  printBase?: string;
 }) {
   return (
     <>
@@ -23,6 +27,8 @@ export default function CertificateList({
       {actions && <div className="mq-toolbar">{actions}</div>}
       {rows.length === 0 ? (
         <p className="cr-empty">{emptyText}</p>
+      ) : printBase ? (
+        <CertificatePicker rows={rows} printBase={printBase} />
       ) : (
         <table className="ds-table ds-table--stack">
           <thead>

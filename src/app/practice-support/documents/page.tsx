@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { connection } from "next/server";
 import Link from "next/link";
-import { SUPPORT_PHONE } from "@/lib/contact";
+import type { PracticeForm } from "@/lib/db/practiceOrgs";
+import { loadPracticeForms, practiceFormHref } from "@/lib/practiceForms";
+import { callCentersOf, getLayoutSite } from "@/lib/site";
 import DraftNote from "@/components/common/DraftNote";
 import { Badge } from "@/components/my-classroom/ClassroomUI";
 import PopupButton from "@/components/my-classroom/PopupButton";
@@ -70,8 +72,9 @@ async function readMyState(): Promise<MyState> {
 }
 
 export default async function PracticeDocumentsPage() {
+  const { support } = callCentersOf((await getLayoutSite()).info);
   await connection(); // 로그인한 사람마다 다른 화면 — 빌드 때 굳히지 않는다
-  const my = await readMyState();
+  const [my, forms] = await Promise.all([readMyState(), loadPracticeForms()]);
   const rows = my.kind === "ok" ? my.rows : null;
   const popupHref = my.kind === "ok" ? `/popup/practice-documents/${my.current.classId}` : null;
 
@@ -126,8 +129,7 @@ export default async function PracticeDocumentsPage() {
                       <td className="lx-doc-state">{row ? <Badge>{row.state}</Badge> : "-"}</td>
                       <td className={`lx-doc-form${doc.hasForm ? "" : " is-empty"}`}>
                         {doc.hasForm ? (
-                          // 서식 파일은 아직 없다 — 운영팀이 서식을 주면 내려받기 링크로 바꾼다
-                          <span className="lx-doc-wait">서식 준비 중</span>
+                          <FormLinks forms={forms.filter((f) => f.docType === doc.dbName)} />
                         ) : (
                           "-"
                         )}
@@ -149,17 +151,31 @@ export default async function PracticeDocumentsPage() {
           </div>
           <ul className="lx-notes">
             <li className="page-list-item">{PRACTICE_FILE_NOTE}</li>
-            <li className="page-list-item">서명·직인이 빠지거나 글자가 흐리면 담당 교강사가 다시 내도록 표시합니다. 상태를 확인하고 다시 올려 주세요.</li>
+            <li className="page-list-item">서명·직인이 빠지거나 글자가 흐리면 담당 교강사 · 운영팀이 「수정 요청」으로 바꾸고 댓글로 알려 드립니다. 댓글을 확인하고 다시 올려 주세요.</li>
             <li className="page-list-item">서류는 실습 시작일 2주 전까지 내 주세요.</li>
           </ul>
         </section>
 
         <p className="lx-callout">
           실습 기준과 기관 찾기는 <Link href="/practice-support/social-worker-practice">사회복지현장실습</Link> 안내를 참고해 주세요. 서류 제출이
-          어려우면 학습지원센터({SUPPORT_PHONE})로 문의해 주세요.
+          어려우면 학습지원센터({support.phone})로 문의해 주세요.
         </p>
       </div>
     </main>
+  );
+}
+
+/** 양식 · 샘플 받기 (관리자가 올린 파일, DB 066). 아직 없으면 「서식 준비 중」 */
+function FormLinks({ forms }: { forms: PracticeForm[] }) {
+  if (forms.length === 0) return <span className="lx-doc-wait">서식 준비 중</span>;
+  return (
+    <span className="lx-doc-links">
+      {forms.map((f) => (
+        <a key={f.formId} href={practiceFormHref(f.formId)} className="ds-btn ds-btn--secondary ds-btn--sm" download aria-label={`${f.kind} 받기 — ${f.fileName}`}>
+          {f.kind}
+        </a>
+      ))}
+    </span>
   );
 }
 
@@ -199,7 +215,7 @@ function MyStatus({ my }: { my: MyState }) {
 
   const { current, rows, others } = my;
   const done = practiceDoneCount(rows);
-  const redo = rows.filter((r) => r.state === "다시 올려 주세요");
+  const redo = rows.filter((r) => r.state === "수정 요청");
   return (
     <>
       {/* 과목·숫자·버튼을 한 카드에 — 왼쪽 현황, 오른쪽 할 일 */}
@@ -230,7 +246,7 @@ function MyStatus({ my }: { my: MyState }) {
               {redo.map((doc) => (
                 <li key={doc.id}>
                   <strong>{doc.label}</strong>
-                  <span>담당 교강사가 다시 내도록 표시했어요.</span>
+                  <span>담당 교강사 · 운영팀이 고쳐 내도록 요청했어요. 댓글을 확인하고 다시 올려 주세요.</span>
                 </li>
               ))}
             </ul>

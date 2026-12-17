@@ -45,6 +45,19 @@ export async function readOpenSemesters(): Promise<OpenSemesterRow[]> {
   return r.recordset;
 }
 
+/** 과목이 든 카테고리 한 줄 (course_category_map, DB 057) — 1차 › 2차 › 3차 */
+export interface CourseCategoryPath {
+  topId: number;
+  top: string;
+  topSort: number;
+  /** 2차 — 1차에 바로 넣은 줄이거나 2차가 미사용이면 null */
+  subId: number | null;
+  sub: string | null;
+  subSort: number | null;
+  /** 3차 이름(전필 · 전선 · 교양) — 없거나 미사용이면 null */
+  leaf: string | null;
+}
+
 export interface OpenClassRow {
   classId: number;
   semesterId: number;
@@ -54,7 +67,7 @@ export interface OpenClassRow {
   classNo: number;
   credit: number;
   isPractice: boolean;
-  /** 과목이 고른 카테고리 이름 (보통 2차 — 「사회복지학」 · 「현장실습」) — 카테고리가 없으면 null */
+  /** 과목이 고른 카테고리 이름 (대표 카테고리의 끝 단계 — 3차까지 있으면 「전필」 같은 3차 이름) — 카테고리가 없으면 null */
   category: string | null;
   bachelorMajors: string | null;
   associateMajors: string | null;
@@ -67,26 +80,47 @@ export interface OpenClassRow {
   status: string;
 }
 
+export interface OpenClassListRow extends OpenClassRow {
+  /** 과목이 든 카테고리 모두 — 1차가 미사용이면 그 줄은 뺀다 */
+  categories: CourseCategoryPath[];
+}
+
+/** 과목 co 의 카테고리 묶음을 JSON 으로 — 고른 단계(c)에서 위로 올라가 1차(t) · 2차(s) · 3차(l) 자리를 찾는다 */
+const CATEGORY_PATHS = `(
+        SELECT t.category_id AS topId, t.name AS [top], t.sort_order AS topSort,
+          CASE WHEN s.is_active = 1 THEN s.category_id END AS subId, CASE WHEN s.is_active = 1 THEN s.name END AS sub, CASE WHEN s.is_active = 1 THEN s.sort_order END AS subSort,
+          CASE WHEN s.is_active = 1 AND l.is_active = 1 THEN l.name END AS leaf
+        FROM dbo.course_category_map m
+        JOIN dbo.course_categories c ON c.category_id = m.category_id
+        LEFT JOIN dbo.course_categories p ON p.category_id = c.parent_id
+        JOIN dbo.course_categories t ON t.category_id = COALESCE(p.parent_id, c.parent_id, c.category_id)
+        LEFT JOIN dbo.course_categories s ON s.category_id = CASE WHEN c.parent_id IS NULL THEN NULL WHEN p.parent_id IS NULL THEN c.category_id ELSE p.category_id END
+        LEFT JOIN dbo.course_categories l ON l.category_id = CASE WHEN p.parent_id IS NOT NULL THEN c.category_id END
+        WHERE m.course_id = co.course_id AND t.is_active = 1
+        ORDER BY m.sort_order
+        FOR JSON PATH, INCLUDE_NULL_VALUES)`;
+
 /** 고른 학기들의 사용 중인 차수 (과목도 사용 중인 것만) — 과목 이름, 반 순 */
-export async function readOpenClasses(semesterIds: number[]): Promise<OpenClassRow[]> {
+export async function readOpenClasses(semesterIds: number[]): Promise<OpenClassListRow[]> {
   const ids = semesterIds.filter((id) => Number.isInteger(id) && id > 0);
   if (ids.length === 0) return [];
   const pool = await getPool();
-  const r = await pool.request().input("ids", ids.join(",")).query<OpenClassRow>(`
+  const r = await pool.request().input("ids", ids.join(",")).query<OpenClassRow & { categoryJson: string | null }>(`
     SELECT cl.class_id AS classId, cl.semester_id AS semesterId, co.course_id AS courseId, co.course_no AS courseNo, co.name,
       CAST(cl.class_no AS INT) AS classNo, CAST(co.credit AS INT) AS credit, co.is_practice AS isPractice,
       cc.name AS category,
       co.bachelor_majors AS bachelorMajors, co.associate_majors AS associateMajors,
       cl.price, cl.sale_price AS salePrice, cl.capacity,
       (SELECT COUNT(*) FROM dbo.enrollments e WHERE e.class_id = cl.class_id AND e.status <> N'수강 취소') AS students,
-      cl.status
+      cl.status,
+      ${CATEGORY_PATHS} AS categoryJson
     FROM dbo.classes cl
     JOIN dbo.courses co ON co.course_id = cl.course_id
     LEFT JOIN dbo.course_categories cc ON cc.category_id = co.category_id
     WHERE cl.semester_id IN (SELECT TRY_CAST(value AS INT) FROM STRING_SPLIT(@ids, ','))
       AND cl.is_active = 1 AND co.is_active = 1
     ORDER BY co.name, cl.class_no, cl.class_id`);
-  return r.recordset;
+  return r.recordset.map(({ categoryJson, ...c }) => ({ ...c, categories: categoryJson ? (JSON.parse(categoryJson) as CourseCategoryPath[]) : [] }));
 }
 
 export interface CartClassRow extends OpenClassRow {
@@ -182,6 +216,14 @@ export interface AnnualSemesterRow {
   studyEnd: string;
   creditApplyDate: string | null;
   degreeApplyDate: string | null;
+  /** 학기 세부 일정 (DB 036, 관리자 학사일정 관리에서 넣음) — 비면 null */
+  midExamStart: string | null;
+  midExamEnd: string | null;
+  finalExamStart: string | null;
+  finalExamEnd: string | null;
+  appealStart: string | null;
+  appealEnd: string | null;
+  gradeConfirmDate: string | null;
   /** 오늘(한국)이 수강신청 기간 안이고 사용 중인 차수(과목도 사용 중)가 있으면 1 — 수강신청 화면에서 받는 학기 */
   isOpen: boolean;
   /** 오늘(한국)이 수강신청 시작 전이면 1 */
@@ -207,6 +249,10 @@ export async function readAnnualSchedule(): Promise<{ semesters: AnnualSemesterR
       CONVERT(CHAR(10), s.apply_start, 23) AS applyStart, CONVERT(CHAR(10), s.apply_end, 23) AS applyEnd,
       CONVERT(CHAR(10), s.study_start, 23) AS studyStart, CONVERT(CHAR(10), s.study_end, 23) AS studyEnd,
       CONVERT(CHAR(10), s.credit_apply_date, 23) AS creditApplyDate, CONVERT(CHAR(10), s.degree_apply_date, 23) AS degreeApplyDate,
+      CONVERT(CHAR(10), s.mid_exam_start, 23) AS midExamStart, CONVERT(CHAR(10), s.mid_exam_end, 23) AS midExamEnd,
+      CONVERT(CHAR(10), s.final_exam_start, 23) AS finalExamStart, CONVERT(CHAR(10), s.final_exam_end, 23) AS finalExamEnd,
+      CONVERT(CHAR(10), s.appeal_start, 23) AS appealStart, CONVERT(CHAR(10), s.appeal_end, 23) AS appealEnd,
+      CONVERT(CHAR(10), s.grade_confirm_date, 23) AS gradeConfirmDate,
       CAST(CASE WHEN ${KST_TODAY} BETWEEN CAST(s.apply_start AS DATE) AND CAST(s.apply_end AS DATE)
         AND EXISTS (SELECT 1 FROM dbo.classes cl JOIN dbo.courses co ON co.course_id = cl.course_id
                     WHERE cl.semester_id = s.semester_id AND cl.is_active = 1 AND co.is_active = 1)

@@ -1,29 +1,33 @@
 import type { Metadata } from "next";
-import { SUPPORT_PHONE } from "@/lib/contact";
+import { callCentersOf, getLayoutSite } from "@/lib/site";
 import FindUserForms from "@/components/member/FindUserForms";
+import { previewScreens } from "@/lib/previewScreens";
 
 export const metadata: Metadata = { title: "아이디 찾기/비밀번호 재발급" };
 
-export default function FindUserPage() {
+export default async function FindUserPage() {
+  const { support } = callCentersOf((await getLayoutSite()).info);
   return (
     <main className="wrapper">
       <div className="container member-page">
         <h1 className="member-title">아이디 찾기/비밀번호 재발급</h1>
-        <FindUserForms />
+        <FindUserForms preview={previewScreens()} />
 
         <div className="member-help">
           <p className="member-help-item">
             휴대폰 번호 변경 등 로그인에 문제가 있을 경우
             <br />
-            <a href={`tel:${SUPPORT_PHONE}`} className="member-help-phone">
-              학습지원센터 {SUPPORT_PHONE}
+            <a href={`tel:${support.phone}`} className="member-help-phone">
+              학습지원센터 {support.phone}
             </a>
             으로 문의바랍니다.
           </p>
           <p className="member-help-item">
-            <strong>운영시간 평일 09:00 ~ 18:00</strong>
+            <strong>운영시간 {support.hours}</strong>
             <br />
-            <small>점심시간 12:00~13:00 제외, 주말/공휴일 휴무</small>
+            <small>
+              점심시간 {support.lunch} 제외{support.closed && `, ${support.closed}`}
+            </small>
           </p>
         </div>
       </div>

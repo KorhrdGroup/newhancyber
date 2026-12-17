@@ -13,6 +13,8 @@ import {
   EXCEPTION_REASON_MAX,
   exceptionDateRange,
   kindOf,
+  ALLOWED_COUNT_MAX,
+  ALLOWED_COUNT_MIN,
   PARTNER_ID_MAX,
   type CaseType,
 } from "@/lib/exceptionOptions";
@@ -124,6 +126,7 @@ export async function applyException(formData: FormData): Promise<ExceptionApply
   // 중복 PC 등록 — 경우 · 함께 쓰는 사람 · 지금 IP
   let caseType: CaseType | null = null;
   let partnerLoginId: string | null = null;
+  let allowedCount: number | null = null;
   let requestIp: string | null = null;
   if (type === "duplicate-pc") {
     const c = String(formData.get("case-type") ?? "");
@@ -134,6 +137,13 @@ export async function applyException(formData: FormData): Promise<ExceptionApply
       return fail("함께 쓰는 사람의 아이디를 확인해 주세요. (영문 · 숫자)", "partner");
     }
     partnerLoginId = partner || null;
+    // 숫자만(「0x3」 · 「1e1」 같은 모양은 받지 않음)
+    const raw = String(formData.get("allowed-count") ?? "").trim();
+    const n = /^\d{1,2}$/.test(raw) ? Number(raw) : NaN;
+    if (!Number.isInteger(n) || n < ALLOWED_COUNT_MIN || n > ALLOWED_COUNT_MAX) {
+      return fail(`함께 쓰는 인원을 ${ALLOWED_COUNT_MIN}~${ALLOWED_COUNT_MAX}명 중에서 골라 주세요.`, "allowed-count");
+    }
+    allowedCount = n;
     // 막힌 IP — 관리자가 승인하면 이 IP 가 풀린다(관리자와 같은 모양)
     const ip = trustedIp(await headers());
     requestIp = ip && isValidIp(ip) ? ip : null;
@@ -142,6 +152,10 @@ export async function applyException(formData: FormData): Promise<ExceptionApply
   // 증빙 서류 (한 개, 선택)
   const fileRaw = formData.get("file");
   let file: { docType: string | null; fileName: string; contentType: string; data: Buffer } | null = null;
+  // 파일 칸을 비우면 Next 가 이름 「undefined」 · 크기 0 인 File 을 넘긴다 — 그건 「안 고름」, 이름이 있는 0바이트 파일은 거절
+  if (fileRaw instanceof File && fileRaw.size === 0 && fileRaw.name && fileRaw.name !== "undefined") {
+    return fail("빈 파일은 올릴 수 없어요. 내용이 있는 파일을 골라 주세요.", "file");
+  }
   if (fileRaw instanceof File && fileRaw.size > 0) {
     if (fileRaw.size > EXCEPTION_FILE_MAX) return fail("파일은 4MB 까지 올릴 수 있어요.", "file");
     const fileName = cleanName(fileRaw.name);
@@ -167,13 +181,27 @@ export async function applyException(formData: FormData): Promise<ExceptionApply
     weeks.length ? `주차: ${weeks.join(", ")}` : "",
     caseType ? `경우: ${caseType}` : "",
     partnerLoginId ? `함께 쓰는 사람: ${partnerLoginId}` : "",
+    allowedCount ? `함께 쓰는 인원: ${allowedCount}명 (나 포함)` : "",
   ]
     .filter(Boolean)
     .join("\n")
     .slice(0, 2000);
 
   try {
-    await createException({ memberId: member.memberId, kind, content, startDate, endDate, caseType, partnerLoginId, requestIp, file });
+    await createException({
+      memberId: member.memberId,
+      kind,
+      content,
+      startDate,
+      endDate,
+      caseType,
+      partnerLoginId,
+      allowedCount,
+      requestIp,
+      file,
+      classIds: type === "absence" ? picked.map((c) => c.classId) : undefined,
+      weekNos: weeks.map((w) => Number.parseInt(w, 10)),
+    });
   } catch (err) {
     console.error("예외 신청 저장 실패", errorSummary(err));
     return fail(NOT_NOW);

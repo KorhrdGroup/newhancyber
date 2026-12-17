@@ -4,11 +4,15 @@ import MobilePageBanner from "@/components/layout/MobilePageBanner";
 import DbBoardList, { kstDate, readListParams, redirectIfPastEnd, toBoardPosts } from "@/components/learning-support/DbBoard";
 import type { BoardPost } from "@/components/learning-support/boardData";
 import { loadBoardList, writerLabel } from "@/lib/publicBoards";
+import { starText } from "@/lib/reviewRules";
 import "@/styles/extra-pages.css";
 import "@/styles/classroom.css";
 import "@/styles/learning-extra.css";
 
 export const metadata: Metadata = { title: "수강후기" };
+
+/** 평점 칸 — 036 전 후기(칸 비어 있음, 본문 첫 줄에 별점)는 「-」 */
+const ratingCell = (rating: number | null) => (rating ? starText(rating) : "-");
 
 // 추후 오픈 예정 — 메뉴·사이트맵에서 숨김 처리된 페이지
 
@@ -28,7 +32,10 @@ export default async function CourseReviewsPage({ searchParams }: { searchParams
   redirectIfPastEnd(REVIEWS_HREF, params, list.total);
 
   const posts = toBoardPosts(list.rows, { basePath: REVIEWS_HREF, total: list.total, page: params.page, tagOf: (row) => ({ title: row.title }) }).map(
-    (post, i) => ({ ...post, cells: { writer: writerLabel(list.rows[i].authorType, list.rows[i].authorName) } }),
+    (post, i) => ({
+      ...post,
+      cells: { rating: ratingCell(list.rows[i].rating), writer: writerLabel(list.rows[i].authorType, list.rows[i].authorName) },
+    }),
   );
   const bestPosts: BoardPost[] = best.rows.map((row) => ({
     number: "",
@@ -36,7 +43,7 @@ export default async function CourseReviewsPage({ searchParams }: { searchParams
     title: row.title,
     date: kstDate(row.createdAt),
     href: reviewHref(row.postId, true),
-    cells: { writer: writerLabel(row.authorType, row.authorName) },
+    cells: { rating: "", writer: writerLabel(row.authorType, row.authorName) },
   }));
 
   return (
@@ -52,7 +59,10 @@ export default async function CourseReviewsPage({ searchParams }: { searchParams
           failed={list.failed}
           // 「총 N건」은 볼 수 있는 글만 — BEST 는 보이는 장학후기 4개까지만 센다
           topPosts={list.failed ? [] : bestPosts}
-          columns={[{ key: "writer", label: "학습자명", width: 104 }]}
+          columns={[
+            { key: "rating", label: "평점", width: 104 },
+            { key: "writer", label: "학습자명", width: 104 },
+          ]}
           dateLabel="등록일"
         />
       </main>

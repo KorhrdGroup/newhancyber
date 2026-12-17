@@ -1,8 +1,11 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useActionState, useState, type FormEvent } from "react";
 import { login, type LoginState } from "@/app/member/actions";
 import ButtonTabs from "@/components/common/ButtonTabs";
+import { CertWindow, SimpleAuthWindow } from "@/components/contract/LoginWindows";
+import SaveIdBox from "./SaveIdBox";
 import "@/styles/classroom.css";
 
 const MEMBER_IMG = "/resources/images/member";
@@ -16,7 +19,10 @@ const authMethods: { key: AuthMethod; label: string }[] = [
 
 /** 일반 로그인 · 공동 인증서/간편 인증 로그인 · SNS 로그인 (PC 3칸, 휴대폰은 인증서 칸 없이 세로로) */
 /** next — 로그인한 뒤 돌아갈 홈페이지 주소 (예: 장바구니). 서버 액션이 같은 사이트 주소인지 다시 본다(safeNext) */
-export default function LoginForms({ next }: { next?: string }) {
+/** preview — 업체 연결 전 화면(인증서 창 · 간편 인증 창 · SNS 계정 연결)을 보일지 (src/lib/previewScreens.ts, 실제 사이트는 안내 문구만) */
+export default function LoginForms({ next, preview = false }: { next?: string; preview?: boolean }) {
+  const router = useRouter();
+  const [authWindow, setAuthWindow] = useState<AuthMethod | null>(null);
   const [authMethod, setAuthMethod] = useState<AuthMethod>("cert");
   // 아직 연동 전인 로그인 방법 안내 — 알림창 대신 화면 안에(n 은 같은 문구도 화면 읽기 프로그램이 다시 읽게)
   const [notice, setNotice] = useState<{ where: "cert" | "sns"; text: string; n: number } | null>(null);
@@ -28,12 +34,20 @@ export default function LoginForms({ next }: { next?: string }) {
 
   const handleCertLogin = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (preview) {
+      setAuthWindow(authMethod);
+      return;
+    }
     // TODO: 공동 인증서(certUserId) · 간편 인증 모듈 연동. 원본도 간편 인증은 "모듈을 연동해 주세요." 상태
     say("cert", authMethod === "cert" ? "공동 인증서 로그인은 준비 중이에요. 일반 로그인을 이용해 주세요." : "간편 인증 로그인은 준비 중이에요. 일반 로그인을 이용해 주세요.");
   };
 
   // TODO: 네이버/카카오 로그인 URL 로 이동
   const handleSnsLogin = (provider: "naver" | "kakao") => () => {
+    if (preview) {
+      router.push(`/member/login/sns?provider=${provider}`);
+      return;
+    }
     say("sns", `${provider === "naver" ? "네이버" : "카카오"} 로그인은 준비 중이에요. 일반 로그인을 이용해 주세요.`);
   };
 
@@ -65,6 +79,7 @@ export default function LoginForms({ next }: { next?: string }) {
             autoComplete="current-password"
             required
           />
+          <SaveIdBox inputName="userId" />
           {state.error && (
             <p className="login-error" role="alert">
               {state.error}
@@ -118,6 +133,8 @@ export default function LoginForms({ next }: { next?: string }) {
           </p>
         )}
       </section>
+      {authWindow === "cert" && <CertWindow onClose={() => setAuthWindow(null)} />}
+      {authWindow === "simple" && <SimpleAuthWindow onClose={() => setAuthWindow(null)} />}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { KAKAO_CHANNEL_URL, REGISTRATION_PHONE } from "@/lib/contact";
+import { KAKAO_CHANNEL_URL } from "@/lib/contact";
 
 const SW_IMG = "/resources/images/social-worker";
 
@@ -18,7 +18,7 @@ function ArrowIcon({ className }: { className: string }) {
  * 전화 상담 / 카톡 상담 카드.
  * 모바일 배너용과 데스크톱 배너용 마크업이 조금 달라서(버튼 안 문구) variant 로 나눈다.
  */
-export default function ConsultationOptions({ variant }: { variant: "mobile" | "desktop" }) {
+export default function ConsultationOptions({ variant, phone }: { variant: "mobile" | "desktop"; /** 수강신청 문의 번호 */ phone: string }) {
   const isMobile = variant === "mobile";
 
   return (
@@ -40,12 +40,12 @@ export default function ConsultationOptions({ variant }: { variant: "mobile" | "
               <div className="consultation-option-icon">
                 <img src={`${SW_IMG}/button_call.png`} alt="전화 상담" className="consultation-option-icon-img" />
               </div>
-              <a href={`tel:${REGISTRATION_PHONE}`} className="consultation-option-btn consultation-option-btn-call">
+              <a href={`tel:${phone}`} className="consultation-option-btn consultation-option-btn-call">
                 {isMobile ? (
-                  <span className="mobile-only">{REGISTRATION_PHONE}</span>
+                  <span className="mobile-only">{phone}</span>
                 ) : (
                   <>
-                    <span className="desktop-only">{REGISTRATION_PHONE}</span>
+                    <span className="desktop-only">{phone}</span>
                     <span className="mobile-only">
                       전화 연결하기
                       <ArrowIcon className="consultation-option-arrow-mobile" />

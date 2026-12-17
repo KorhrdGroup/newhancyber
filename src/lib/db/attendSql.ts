@@ -15,14 +15,14 @@
  */
 
 /** 한국 시각 지금 (주차 기간은 한국 날짜로 정해진다) */
-const KST_NOW = "DATEADD(HOUR, 9, SYSUTCDATETIME())";
+export const KST_NOW = "DATEADD(HOUR, 9, SYSUTCDATETIME())";
 
 /** 그 주차가 열리는 날 (s.study_start 기준, 15주) */
-const WEEK_START = (week: string, start: string) =>
+export const WEEK_START = (week: string, start: string) =>
   `DATEADD(DAY, CASE WHEN ${week} < 8 THEN 7 * (${week} - 1) WHEN ${week} = 8 OR ${week} >= 15 THEN 7 * ${week} - 6 ELSE 7 * ${week} - 9 END, CAST(${start} AS DATE))`;
 
 /** 그 주차 학습 기간이 끝나는 때 (한국 시각, 이 시각 전까지) */
-const WEEK_END = (week: string, start: string) =>
+export const WEEK_END = (week: string, start: string) =>
   `CASE WHEN ${week} = 8 OR ${week} >= 15 THEN DATEADD(HOUR, 18, CAST(DATEADD(DAY, 7 * ${week} - 3, CAST(${start} AS DATE)) AS DATETIME2(0)))
         ELSE CAST(DATEADD(DAY, 14, ${WEEK_START(week, start)}) AS DATETIME2(0)) END`;
 
@@ -51,8 +51,10 @@ export const ATTEND_APPLY = `
       FROM (
         SELECT a.kind,
                MAX(CASE WHEN sb.status IN (N'제출 완료', N'채점 완료') THEN 1 ELSE 0 END) AS taken,
-               MAX(CASE WHEN a.close_at IS NOT NULL AND a.close_at < SYSUTCDATETIME() THEN 1 ELSE 0 END) AS closed
+               MAX(CASE WHEN COALESCE(rg.close_at, a.close_at) < SYSUTCDATETIME() THEN 1 ELSE 0 END) AS closed
         FROM dbo.assessments a
+        -- 추가 시험이 부여됐으면 마감은 부여 기간 끝 (DB 042 — 부여 기간 중에는 결석으로 세지 않음)
+        LEFT JOIN dbo.retest_grants rg ON rg.assessment_id = a.assessment_id AND rg.enrollment_id = e.enrollment_id
         LEFT JOIN dbo.submissions sb ON sb.assessment_id = a.assessment_id AND sb.enrollment_id = e.enrollment_id
         WHERE a.class_id = e.class_id AND a.kind IN (N'중간고사', N'기말고사')
         GROUP BY a.kind

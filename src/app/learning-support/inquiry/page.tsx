@@ -13,7 +13,7 @@ export const metadata: Metadata = { title: "1:1 문의" };
 export default async function LearningInquiryPage() {
   const member = await loadCurrentMember();
   const list = member && member !== "failed" ? await loadMemberInquiries(member.memberId) : null;
-  const items = list ? toInquiries(list.rows) : [];
+  const items = list ? toInquiries(list.rows, list.replies) : [];
 
   return (
     <main className="wrapper">
@@ -39,7 +39,7 @@ export default async function LearningInquiryPage() {
                 총 <strong>{items.filter((i) => !i.notice).length}</strong>건
               </p>
             </div>
-            <InquiryList items={items} />
+            <InquiryList items={items} board="qna" editBase="/learning-support/inquiry/write" />
           </>
         )}
       </div>

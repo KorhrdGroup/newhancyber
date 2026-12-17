@@ -1,5 +1,7 @@
 import "server-only";
+import type { CheckedFile } from "@/lib/uploadFile";
 import { getPool, sql } from "./client";
+import { attachIfMissing, insertQuestionFile, lockMemberQuestion, QNA_FILE_APPLY, QNA_FILE_COLUMNS } from "./qnaFiles";
 
 /**
  * 홈페이지 게시판 — dbo.board_posts (DB 002 · 013 · 025 · 026). 관리자 「게시판 관리」가 쓰고 홈페이지는 읽기만 한다
@@ -56,6 +58,8 @@ export interface BoardListRow {
   authorName: string | null;
   /** 수강 후기 과목 (course_id → courses.name) */
   courseName: string | null;
+  /** 수강 후기 별점 1~5 (DB 036) — 036 전 후기 · 다른 게시판은 null */
+  rating: number | null;
 }
 
 /** LIKE 안에서 글자 그대로 찾게 [ % _ 를 감싼다 */
@@ -88,7 +92,7 @@ export async function listBoardPosts(f: BoardListFilter): Promise<{ rows: BoardL
     req().query<BoardListRow>(`
       SELECT p.post_id AS postId, p.title, p.category, p.is_pinned AS isPinned, p.created_at AS createdAt,
         (SELECT COUNT(*) FROM dbo.board_post_files f WHERE f.post_id = p.post_id AND f.is_deleted = 0 AND f.kind = N'첨부') AS fileCount,
-        p.author_type AS authorType, m.name AS authorName, co.name AS courseName
+        p.author_type AS authorType, m.name AS authorName, co.name AS courseName, CAST(p.rating AS INT) AS rating
       FROM dbo.board_posts p ${AUTHOR_JOIN}
       ${WHERE}
       ORDER BY p.is_pinned DESC, p.post_id DESC
@@ -103,7 +107,7 @@ export async function latestBoardPosts(board: PublicBoard, count: number): Promi
   const pool = await getPool();
   const r = await pool.request().input("board", sql.NVarChar(20), board).input("count", sql.Int, count).query<BoardListRow>(`
     SELECT TOP (@count) p.post_id AS postId, p.title, p.category, p.is_pinned AS isPinned, p.created_at AS createdAt, 0 AS fileCount,
-      p.author_type AS authorType, CAST(NULL AS NVARCHAR(50)) AS authorName, CAST(NULL AS NVARCHAR(100)) AS courseName
+      p.author_type AS authorType, CAST(NULL AS NVARCHAR(50)) AS authorName, CAST(NULL AS NVARCHAR(100)) AS courseName, CAST(NULL AS INT) AS rating
     FROM dbo.board_posts p
     WHERE p.board_code = @board AND p.is_deleted = 0
     ORDER BY p.is_pinned DESC, p.post_id DESC`);
@@ -122,6 +126,8 @@ export interface BoardPostDetail {
   authorName: string | null;
   /** 수강 후기 과목 */
   courseName: string | null;
+  /** 수강 후기 별점 1~5 (DB 036) */
+  rating: number | null;
   /** 장학후기 썸네일(kind 「썸네일」, 가장 최근 것) — 없으면 null */
   thumbFileId: number | null;
   files: { fileId: number; fileName: string; fileSize: number }[];
@@ -135,7 +141,7 @@ export async function getBoardPost(board: PublicBoard, postId: number): Promise<
   const pool = await getPool();
   const r = await pool.request().input("board", sql.NVarChar(20), board).input("id", sql.Int, postId).query(`
     SELECT p.post_id AS postId, p.title, p.category, p.content, p.created_at AS createdAt, p.view_count AS viewCount,
-      p.author_type AS authorType, m.name AS authorName, co.name AS courseName,
+      p.author_type AS authorType, m.name AS authorName, co.name AS courseName, CAST(p.rating AS INT) AS rating,
       (SELECT TOP 1 t.file_id FROM dbo.board_post_files t
        WHERE t.post_id = p.post_id AND t.is_deleted = 0 AND t.kind = N'썸네일'
          -- jpg · png 로 시작하는 것만 (썸네일 주소가 내보내지 않는 파일이면 깨진 그림이 되니 아예 고르지 않는다 — imageTypeOf 와 같은 검사)
@@ -240,6 +246,13 @@ export interface InquiryRow {
   createdAt: Date;
   answerContent: string | null;
   answeredAt: Date | null;
+  /** 답변 제목 (DB 052 — 그 전 답변은 null) */
+  answerTitle: string | null;
+  /** 내 질문 첨부 · 답변 첨부 (DB 052, 각각 하나) */
+  fileId: number | null;
+  fileName: string | null;
+  answerFileId: number | null;
+  answerFileName: string | null;
   /** 관리자가 쓴 공지 (모든 회원에게 보이는 고정 글 — 답변 없음) */
   isNotice: boolean;
 }
@@ -257,21 +270,26 @@ export const INQUIRY_NOTICE_MAX = 20;
 export async function listMemberInquiries(memberId: number): Promise<InquiryRow[]> {
   const pool = await getPool();
   const r = await pool.request().input("member", sql.Int, memberId).input("max", sql.Int, INQUIRY_LIST_MAX).input("notices", sql.Int, INQUIRY_NOTICE_MAX).query<InquiryRow>(`
-    SELECT x.postId, x.title, x.content, x.createdAt, x.answerContent, x.answeredAt, x.isNotice, x.pinned
+    SELECT x.postId, x.title, x.content, x.createdAt, x.answerContent, x.answeredAt, x.answerTitle,
+      x.fileId, x.fileName, x.answerFileId, x.answerFileName, x.isNotice, x.pinned
     FROM (
-      -- 공지는 따로 세어 내 문의 자리(@max)를 차지하지 않게
+      -- 공지는 따로 세어 내 문의 자리(@max)를 차지하지 않게 (공지는 첨부 · 답변 없음)
       SELECT TOP (@notices) p.post_id AS postId, p.title, p.content, p.created_at AS createdAt,
-        CAST(NULL AS NVARCHAR(MAX)) AS answerContent, CAST(NULL AS DATETIME2(0)) AS answeredAt, CAST(1 AS BIT) AS isNotice, p.is_pinned AS pinned
+        CAST(NULL AS NVARCHAR(MAX)) AS answerContent, CAST(NULL AS DATETIME2(0)) AS answeredAt, CAST(NULL AS NVARCHAR(200)) AS answerTitle,
+        CAST(NULL AS INT) AS fileId, CAST(NULL AS NVARCHAR(200)) AS fileName, CAST(NULL AS INT) AS answerFileId, CAST(NULL AS NVARCHAR(200)) AS answerFileName,
+        CAST(1 AS BIT) AS isNotice, p.is_pinned AS pinned
       FROM dbo.board_posts p
       WHERE p.board_code = N'qna' AND p.is_deleted = 0 AND p.author_type = N'admin' AND p.is_pinned = 1
       ORDER BY p.post_id DESC
     ) x
     UNION ALL
-    SELECT y.postId, y.title, y.content, y.createdAt, y.answerContent, y.answeredAt, y.isNotice, y.pinned
+    SELECT y.postId, y.title, y.content, y.createdAt, y.answerContent, y.answeredAt, y.answerTitle,
+      y.fileId, y.fileName, y.answerFileId, y.answerFileName, y.isNotice, y.pinned
     FROM (
       SELECT TOP (@max) p.post_id AS postId, p.title, p.content, p.created_at AS createdAt,
-        p.answer_content AS answerContent, p.answered_at AS answeredAt, CAST(0 AS BIT) AS isNotice, p.is_pinned AS pinned
-      FROM dbo.board_posts p
+        p.answer_content AS answerContent, p.answered_at AS answeredAt, p.answer_title AS answerTitle, ${QNA_FILE_COLUMNS},
+        CAST(0 AS BIT) AS isNotice, p.is_pinned AS pinned
+      FROM dbo.board_posts p ${QNA_FILE_APPLY}
       WHERE p.board_code = N'qna' AND p.is_deleted = 0 AND p.author_type = N'member' AND p.author_id = @member
       ORDER BY p.is_pinned DESC, p.post_id DESC
     ) y
@@ -282,29 +300,40 @@ export async function listMemberInquiries(memberId: number): Promise<InquiryRow[
 /** 같은 회원이 같은 제목 · 내용을 이 시간(초) 안에 또 보내면 한 번만 넣는다 (두 번 누름 · 새로 고침) */
 export const INQUIRY_REPEAT_SECONDS = 60;
 
-/** 1:1 문의 쓰기 — 글 번호. 방금 같은 글을 넣었으면 새로 넣지 않고 그 글 번호 */
-export async function createMemberInquiry(memberId: number, title: string, content: string): Promise<number> {
+/** 1:1 문의 쓰기 — 글 번호. 방금 같은 글을 넣었으면 새로 넣지 않고 그 글 번호. 첨부(1개, DB 052)는 같은 트랜잭션으로 */
+export async function createMemberInquiry(memberId: number, title: string, content: string, file: CheckedFile | null = null): Promise<number> {
   const pool = await getPool();
-  const r = await pool
-    .request()
-    .input("member", sql.Int, memberId)
-    .input("title", sql.NVarChar(200), title)
-    .input("content", sql.NVarChar(sql.MAX), content)
-    .input("repeat", sql.Int, INQUIRY_REPEAT_SECONDS).query<{ postId: number }>(`
-      SET XACT_ABORT ON;
-      BEGIN TRAN;
-      DECLARE @id INT = (
-        SELECT TOP 1 post_id FROM dbo.board_posts WITH (UPDLOCK, HOLDLOCK)
+  const tx = new sql.Transaction(pool);
+  await tx.begin();
+  try {
+    await lockMemberQuestion(tx, memberId);
+    const dup = await new sql.Request(tx)
+      .input("member", sql.Int, memberId)
+      .input("title", sql.NVarChar(200), title)
+      .input("content", sql.NVarChar(sql.MAX), content)
+      .input("repeat", sql.Int, INQUIRY_REPEAT_SECONDS).query<{ id: number }>(`
+        SELECT TOP 1 post_id AS id FROM dbo.board_posts
         WHERE board_code = N'qna' AND author_type = N'member' AND author_id = @member AND is_deleted = 0
           AND title = @title AND content = @content AND created_at >= DATEADD(SECOND, -@repeat, SYSDATETIME())
-        ORDER BY post_id DESC);
-      IF @id IS NULL
-      BEGIN
+        ORDER BY post_id DESC`);
+    if (dup.recordset[0]) {
+      await attachIfMissing(tx, dup.recordset[0].id, file);
+      await tx.commit();
+      return dup.recordset[0].id;
+    }
+    const r = await new sql.Request(tx)
+      .input("member", sql.Int, memberId)
+      .input("title", sql.NVarChar(200), title)
+      .input("content", sql.NVarChar(sql.MAX), content).query<{ id: number }>(`
         INSERT INTO dbo.board_posts (board_code, author_type, author_id, title, content)
-        VALUES (N'qna', N'member', @member, @title, @content);
-        SET @id = SCOPE_IDENTITY();
-      END
-      COMMIT;
-      SELECT @id AS postId;`);
-  return r.recordset[0].postId;
+        OUTPUT INSERTED.post_id AS id
+        VALUES (N'qna', N'member', @member, @title, @content)`);
+    const id = r.recordset[0].id;
+    if (file) await insertQuestionFile(new sql.Request(tx), id, file);
+    await tx.commit();
+    return id;
+  } catch (err) {
+    await tx.rollback().catch(() => {});
+    throw err;
+  }
 }

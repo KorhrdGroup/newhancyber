@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
+  type AboutPhones,
   DirectionsTab,
   FeaturesTab,
   GreetingTab,
@@ -57,7 +58,7 @@ function useQueryTab(): TabKey | null {
 }
 
 /** 교육원 소개 탭 (데스크톱). 모바일은 탭 없이 MobileAboutContent 를 보여준다. */
-export default function AboutTabs() {
+export default function AboutTabs({ phones }: { phones: AboutPhones }) {
   const hashTab = useHashTab();
   const queryTab = useQueryTab();
   const [selected, setSelected] = useState<TabKey | null>(null);
@@ -87,7 +88,7 @@ export default function AboutTabs() {
 
   return (
     <>
-      <MobileAboutContent />
+      <MobileAboutContent phones={phones} />
 
       <div className="container lx-page lx-page--top lx-page--plain about-page desktop-only">
         <h1 className="page-title">교육원 소개</h1>
@@ -105,7 +106,7 @@ export default function AboutTabs() {
 
         {tabs.map(({ key, Panel }) => (
           <div key={key} id={`tab-${key}`} hidden={key !== activeTab}>
-            <Panel />
+            <Panel phones={phones} />
           </div>
         ))}
       </div>

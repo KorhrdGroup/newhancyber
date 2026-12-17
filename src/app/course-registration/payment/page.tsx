@@ -6,6 +6,7 @@ import ResidentNoInput from "@/components/member/ResidentNoInput";
 import { getPaymentData, parseClassIdsParam } from "@/lib/courses";
 import { readResidentState } from "@/lib/db/members";
 import { getCurrentMember } from "@/lib/memberAuth";
+import { previewScreens } from "@/lib/previewScreens";
 import { residentMode } from "@/lib/residentNo";
 import "@/styles/classroom.css";
 import "@/styles/extra-pages.css";
@@ -57,7 +58,7 @@ export default async function CoursePaymentPage({ searchParams }: { searchParams
               )}
             </section>
           )}
-          <PaymentForm data={data} residentMissing={needResident} residentHint={resident === "missing"} />
+          <PaymentForm data={data} residentMissing={needResident} residentHint={resident === "missing"} preview={previewScreens()} />
         </div>
       </main>
     </>

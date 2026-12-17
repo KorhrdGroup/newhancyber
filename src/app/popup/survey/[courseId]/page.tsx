@@ -6,6 +6,7 @@ import SurveyForm from "@/components/my-classroom/popups/SurveyForm";
 import { getCourse, surveyQuestions, surveyScale } from "@/components/my-classroom/classroomData";
 import { getMyCourseSurvey } from "@/lib/classroom";
 import { surveyBlockedReason } from "@/lib/db/surveys";
+import { safeSamePath } from "@/lib/safePath";
 
 export const metadata: Metadata = { title: "강의 평가" };
 
@@ -13,9 +14,18 @@ export const metadata: Metadata = { title: "강의 평가" };
  * 강의 평가 팝업. DB: 과목에 연결된 과목 만족도 설문(LMS 설문 관리) — 답은 LMS 설문 결과에 바로 보인다 (src/lib/db/surveys.ts).
  * 샘플: 5점 척도 문항.
  */
-export default async function SurveyPopup({ params }: { params: Promise<{ courseId: string }> }) {
+export default async function SurveyPopup({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ courseId: string }>;
+  searchParams: Promise<{ next?: string | string[] }>;
+}) {
   const { courseId } = await params;
-  const s = await getMyCourseSurvey(courseId, `/popup/survey/${courseId}`);
+  // 14주차 학습 · 기말고사 창에서 평가하러 왔으면 마친 뒤 그 창으로 돌아간다 (이 과목의 학습 · 시험 창만)
+  const asked = safeSamePath((await searchParams).next);
+  const next = [`/popup/lesson/${courseId}/`, `/popup/exam/${courseId}/`].some((p) => asked.startsWith(p)) ? asked : null;
+  const s = await getMyCourseSurvey(courseId, `/popup/survey/${courseId}${next ? `?next=${encodeURIComponent(next)}` : ""}`);
 
   if (s) {
     const blocked = surveyBlockedReason(s);
@@ -26,8 +36,8 @@ export default async function SurveyPopup({ params }: { params: Promise<{ course
             <p className="pp-text">{blocked}</p>
             {(s.respondedAt || s.surveyId === null || !s.isActive) && (
               <div className="pp-actions">
-                <Link href={`/popup/grade/${s.classId}`} className="ds-btn ds-btn--primary">
-                  성적 보기
+                <Link href={next ?? `/popup/grade/${s.classId}`} className="ds-btn ds-btn--primary">
+                  {next ? (next.startsWith("/popup/exam/") ? "시험으로 돌아가기" : "학습으로 돌아가기") : "성적 보기"}
                 </Link>
               </div>
             )}
@@ -40,10 +50,10 @@ export default async function SurveyPopup({ params }: { params: Promise<{ course
                 {s.intro?.trim() || "강의 평가는 이름 없이 모아서 강의를 고치는 데만 씁니다."}
               </p>
               <p className="pp-note ds-mt-8">
-                평가를 마쳐야 성적을 볼 수 있어요.{s.endDate ? ` 참여 기간: ${s.startDate ?? ""} ~ ${s.endDate}` : ""}
+                평가를 마쳐야 14주차 학습 · 기말고사 · 성적 보기를 할 수 있어요.{s.endDate ? ` 참여 기간: ${s.startDate ?? ""} ~ ${s.endDate}` : ""}
               </p>
             </div>
-            <CourseSurveyForm classId={s.classId} questions={s.questions} />
+            <CourseSurveyForm classId={s.classId} questions={s.questions} next={next} />
           </>
         )}
       </PopupShell>

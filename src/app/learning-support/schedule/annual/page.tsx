@@ -4,12 +4,13 @@ import { connection } from "next/server";
 import SectionTabs, { scheduleTabs } from "@/components/learning-support/extra/SectionTabs";
 import MobilePageBanner from "@/components/layout/MobilePageBanner";
 import { getAnnualSchedule } from "@/lib/annualSchedule";
-import { SUPPORT_PHONE } from "@/lib/contact";
+import { callCentersOf, getLayoutSite } from "@/lib/site";
 
 export const metadata: Metadata = { title: "연간 학사일정" };
 
 /** 연간 학사일정 — LMS 학사일정 관리(semesters) · 시험 기간은 그 학기 차수들의 중간 · 기말고사 기간 (src/lib/annualSchedule.ts) */
 export default async function LearningAnnualSchedulePage() {
+  const { support } = callCentersOf((await getLayoutSite()).info);
   await connection(); // 빌드 때 예시 값으로 굳히지 않고 요청마다(1분 캐시) DB 에서 읽는다
   const { source, groups } = await getAnnualSchedule();
   return (
@@ -26,7 +27,7 @@ export default async function LearningAnnualSchedulePage() {
             </li>
             {/* 원본은 상담실 번호가 비어 있다 ("상담실(-)") — 원격지원 화면과 같은 대표번호를 넣었다 */}
             <li className="page-list-item">
-              차수별 개설 예정 과목 등 자세한 학사일정은 학습지원센터({SUPPORT_PHONE})로 연락하시면 확인할 수 있습니다.
+              차수별 개설 예정 과목 등 자세한 학사일정은 학습지원센터({support.phone})로 연락하시면 확인할 수 있습니다.
             </li>
           </ul>
 
@@ -34,7 +35,7 @@ export default async function LearningAnnualSchedulePage() {
             <p className="lx-empty" role={source === "error" ? "alert" : undefined}>
               {source === "error"
                 ? "학사일정을 불러오지 못했어요. 잠시 뒤 다시 확인해 주세요."
-                : `지금 안내할 학사일정이 없어요. 학습지원센터(${SUPPORT_PHONE})로 문의해 주세요.`}
+                : `지금 안내할 학사일정이 없어요. 학습지원센터(${support.phone})로 문의해 주세요.`}
             </p>
           )}
           {groups.map((group) => (

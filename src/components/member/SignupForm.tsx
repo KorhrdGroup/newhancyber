@@ -15,6 +15,8 @@ import {
   SIGNUP_DONE_KEY,
   type SignupConsent,
 } from "@/lib/signupOptions";
+import IdentityWindow from "@/components/contract/IdentityWindow";
+import MemberExtraFields, { EducationStatusRadios, GraduatedOnField } from "./MemberExtraFields";
 import "@/styles/classroom.css";
 import "@/styles/mypage.css";
 import "@/styles/mypage2.css";
@@ -73,9 +75,10 @@ function Field({
   );
 }
 
-/** 회원가입 2단계: 정보 입력 */
-export default function SignupForm() {
+/** 회원가입 2단계: 정보 입력. preview — 휴대폰 본인 인증 자리(업체 연결 전 모양)를 보일지, 가입을 막지는 않는다 (src/lib/previewScreens.ts) */
+export default function SignupForm({ preview = false }: { preview?: boolean }) {
   const router = useRouter();
+  const [identity, setIdentity] = useState<"idle" | "open" | "seen">("idle");
   const [state, formAction, pending] = useActionState<SignupState, FormData>(signup, {});
   // 1단계(약관)에서 넘어온 동의 — 없으면 1단계로 돌려보낸다
   const [consent, setConsent] = useState<SignupConsent | null>(null);
@@ -200,6 +203,7 @@ export default function SignupForm() {
 
   return (
     <FieldErrorContext.Provider value={{ error: submitError, clear: () => setSubmitError(null) }}>
+      {identity === "open" && <IdentityWindow purpose="회원가입" onDone={() => setIdentity("seen")} onClose={() => setIdentity("idle")} />}
       <form method="post" className="signup-panel" id="signupForm" onSubmit={handleSubmit}>
         <Script src={DAUM_POSTCODE_SRC} strategy="afterInteractive" />
 
@@ -210,6 +214,20 @@ export default function SignupForm() {
               <Req /> 표시는 필수 입력 사항입니다.
             </p>
           </div>
+
+          {preview && (
+            <Field label="휴대폰 본인 인증">
+              <div className="mq-inline">
+                <button type="button" className="ds-btn ds-btn--secondary" onClick={() => setIdentity("open")}>
+                  휴대폰으로 본인 인증하기
+                </button>
+                <span className="ds-badge ds-badge--warning">연결 전 화면</span>
+              </div>
+              <p className="pp-note ds-mt-8" role="status">
+                {identity === "seen" ? "화면만 확인했어요. 실제 인증은 하지 않았고, 아래 칸을 직접 채워 가입할 수 있어요." : "인증 업체와 연결하면 이름 · 생년월일 · 휴대폰 번호가 저절로 채워져요. 지금은 안 해도 가입돼요."}
+              </p>
+            </Field>
+          )}
 
           <Field label="이름" htmlFor="userName" req>
             <input type="text" id="userName" name="userName" className="ds-input" placeholder="이름을 입력해주세요." required />
@@ -415,7 +433,7 @@ export default function SignupForm() {
         <section className="pp-box mp-form">
           <h2 className="pp-box-title mq-form-title">부가정보</h2>
 
-          <Field label="최종학력" htmlFor="educationLevel" req errorFor={["educationLevel", "schoolName"]}>
+          <Field label="최종학력" htmlFor="educationLevel" req errorFor={["educationLevel", "schoolName", "educationStatus"]}>
             <div className="mq-inline">
               <select id="educationLevel" name="educationLevel" className="ds-select" defaultValue="" required>
                 <option value="">최종학력</option>
@@ -427,11 +445,16 @@ export default function SignupForm() {
               </select>
               <input type="text" id="schoolName" name="schoolName" className="ds-input" placeholder="학교명을 입력해주세요." aria-label="학교명" required />
             </div>
+            {/* 옛 가입 화면처럼 「졸업」이 먼저 골라져 있다 */}
+            <EducationStatusRadios value="졸업" />
           </Field>
 
           <Field label="학과" htmlFor="major">
             <input type="text" id="major" name="major" className="ds-input" placeholder="학과명을 입력해주세요." />
           </Field>
+
+          <GraduatedOnField Field={Field} value={null} />
+          <MemberExtraFields Field={Field} />
 
           <Field label="관심분야" htmlFor="interestArea">
             <select id="interestArea" name="interestArea" className="ds-select" defaultValue="">

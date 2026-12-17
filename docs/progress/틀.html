@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="utf-8">
+<title>옛 사이트 맞추기 진행 현황</title>
+<meta name="claude:search" content="신규 LMS 세 사이트에 옛 사이트 기능을 옮기는 작업이 얼마나 끝났는지 보여 주는 진행 현황표. 전체 비율 막대와 영역별 목록이 있고, 상태와 영역으로 걸러 본다. 흰 바탕에 파란 막대. 체크리스트, 로드맵, 남은 일 목록이라고도 부른다.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+@import url("https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/static/pretendard.min.css");
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101318);--ink:light-dark(#010101,#f4f6fa);--sub:light-dark(#5c5c5c,#a9b0bd);--line:light-dark(#e0e0e0,#2b313c);--soft:light-dark(#f3f8ff,#171d29);
+--live:light-dark(#0032bb,#6c9bff);--local:light-dark(#3f7efb,#3564c9);--left:light-dark(#d9d9d9,#4a5160);--wait:light-dark(#f2b36b,#a86a1e);--brand:light-dark(#115aed,#8db2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Pretendard,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:anywhere}
+.in{max-width:1120px;margin:auto;padding-inline:20px}
+header{background:var(--soft);padding-block:clamp(28px,5vw,56px)}
+h1{margin:0;font-size:clamp(30px,5vw,46px);line-height:1.15;font-weight:700;letter-spacing:-.02em}
+header p{margin:12px 0 0;color:var(--sub);max-width:62ch}
+.bar{display:flex;height:64px;margin:28px 0 0;border-radius:8px;overflow:hidden}
+.bar i{display:block}
+.fig{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:16px 0 0;padding:0}
+.fig div{display:grid;gap:2px;align-content:start}
+.fig b{font-size:clamp(26px,4vw,38px);line-height:1.1;font-weight:700;font-variant-numeric:tabular-nums}
+.fig span{display:flex;gap:8px;align-items:baseline;font-weight:600}.fig span::before{content:"";flex:none;width:10px;height:10px;border-radius:2px;background:var(--c)}
+.fig small{font-size:14px;color:var(--sub)}
+main{padding-block:32px 64px}
+.tool{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+button{min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
+button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:light-dark(#fff,#0b1220);font-weight:600}
+:focus-visible{outline:3px solid var(--local);outline-offset:2px}
+section{padding-top:32px}
+h2{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;margin:0 0 8px;font-size:21px}
+h2 small{font-size:15px;font-weight:400;color:var(--sub)}
+.mini{display:flex;height:8px;border-radius:4px;overflow:hidden;margin-bottom:4px}
+ul{list-style:none;margin:0;padding:0}
+li{display:grid;grid-template-columns:92px minmax(0,1fr) minmax(0,300px);gap:4px 16px;padding:12px 0;border-bottom:1px solid var(--line);align-items:baseline}
+li em{font-style:normal;font-size:14px;font-weight:600;display:flex;gap:8px;align-items:baseline;white-space:nowrap}li em::before{content:"";flex:none;width:10px;height:10px;border-radius:2px;background:var(--c)}
+li span{font-size:14px;color:var(--sub)}
+.none{color:var(--sub);padding:24px 0}
+footer{border-top:1px solid var(--line);padding-block:24px 48px;color:var(--sub);font-size:14px}
+@media(max-width:640px){.fig{grid-template-columns:repeat(2,minmax(0,1fr))}li{grid-template-columns:84px minmax(0,1fr)}li span{grid-column:2}.bar{height:48px}}
+</style></head><body>
+<header><div class="in">
+<h1>옛 사이트 기능 {{TOTAL}}개 가운데 {{MADE}}개를 만들었어요</h1>
+<p>{{DAY}} 기준 {{PCT}}%입니다. 지금 바로 만들 수 있는 것이 {{LEFT}}개 남았고, {{WAIT}}개는 운영팀 답이나 업체 계약이 있어야 시작할 수 있어요.</p>
+<div class="bar" role="img" aria-label="배포됨 {{LIVE}}, 만듦 {{LOCAL}}, 확인 중 {{CHECK}}, 남음 {{LEFT}}, 기다림 {{WAIT}}"><i style="width:{{W_LIVE}}%;background:var(--live)"></i><i style="width:{{W_LOCAL}}%;background:var(--local)"></i><i style="width:{{W_LEFT}}%;background:var(--left)"></i><i style="width:{{W_WAIT}}%;background:var(--wait)"></i></div>
+<div class="fig">
+<div style="--c:var(--live)"><span>운영에 올라감</span><b>{{LIVE}}</b><small>지금 쓸 수 있음</small></div>
+<div style="--c:var(--local)"><span>만듦, 배포 전</span><b>{{LOCAL}}</b><small>내 컴퓨터에서만 됨{{CHECK_NOTE}}</small></div>
+<div style="--c:var(--left)"><span>바로 만들 것</span><b>{{LEFT}}</b><small>「다음 진행」으로 차례로</small></div>
+<div style="--c:var(--wait)"><span>답 · 계약 기다림</span><b>{{WAIT}}</b><small>우리끼리는 못 만듦</small></div>
+</div></div></header>
+<main class="in">
+<div class="tool" role="group" aria-label="상태로 거르기" id="tool"></div>
+<div id="list"></div>
+</main>
+<footer><div class="in">개수는 기능 묶음으로 센 것이라 묶음마다 크기가 달라요. 목록은 옛 소스와 지금 코드를 견줘 만들었고, 결제 · 문자 · 본인 인증처럼 업체가 필요한 것은 따로 표시했어요.</div></footer>
+<script>{
+const R={{DATA}};
+const S={배포:["운영에 올라감","--live"],만듦:["배포 전","--local"],확인중:["확인 중","--local"],남음:["만들 것","--left"],결정:["결정 필요","--wait"],계약:["계약 필요","--wait"],안함:["안 만듦","--line"]};
+const F=[["남은 것",r=>["남음","결정","계약","확인중"].includes(r[2])],["바로 만들 것",r=>r[2]==="남음"],["답 · 계약 기다림",r=>["결정","계약"].includes(r[2])],["배포 전",r=>["만듦","확인중"].includes(r[2])],["전체",()=>true]];
+const esc=s=>s.replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const order=["확인중","남음","결정","계약","만듦","배포","안함"];
+let f=0;
+const tool=document.getElementById("tool"),list=document.getElementById("list");
+function draw(){
+ tool.innerHTML=F.map(([t,g],i)=>`<button type="button" id="f${i}" aria-pressed="${i===f}">${t} ${R.filter(g).length}</button>`).join("");
+ const areas=[...new Set(R.map(r=>r[0]))];
+ list.innerHTML=areas.map(a=>{const all=R.filter(r=>r[0]===a&&r[2]!=="안함"),show=R.filter(r=>r[0]===a&&F[f][1](r)).sort((x,y)=>order.indexOf(x[2])-order.indexOf(y[2]));
+  if(!show.length)return"";
+  const c=k=>all.filter(r=>k.includes(r[2])).length,w=k=>c(k)/all.length*100,done=c(["배포","만듦","확인중"]);
+  return`<section><h2>${esc(a)}<small>${all.length}개 가운데 ${done}개 만듦</small></h2><div class="mini" aria-hidden="true"><i style="width:${w(["배포"])}%;background:var(--live)"></i><i style="width:${w(["만듦","확인중"])}%;background:var(--local)"></i><i style="width:${w(["남음"])}%;background:var(--left)"></i><i style="width:${w(["결정","계약"])}%;background:var(--wait)"></i></div><ul>${show.map(r=>`<li><em style="--c:var(${S[r[2]][1]})">${S[r[2]][0]}</em><div>${esc(r[1])}</div><span>${esc([r[3]&&"크기 "+r[3],r[4]].filter(Boolean).join(" · "))}</span></li>`).join("")}</ul></section>`}).join("");
+}
+tool.addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;f=+b.id.slice(1);draw();document.getElementById("f"+f).focus()});
+draw();
+}</script></body></html>

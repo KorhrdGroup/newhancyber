@@ -21,7 +21,9 @@ const toneByStatus: Record<string, Tone> = {
   반려: "danger",
   // 실습 사전 서류 (src/lib/practiceDocs.ts)
   "확인 완료": "success",
-  "다시 올려 주세요": "danger",
+  "수정 요청": "danger",
+  제출: "brand",
+  재제출: "brand",
   "결제 완료": "success",
   "입금 대기": "warning",
   "환불 신청": "danger",

@@ -92,6 +92,15 @@ export async function withdrawMember(
         WHERE member_id = @id AND status = N''미사용'';
         INSERT INTO dbo.member_withdrawals (member_id, reason, reason_text) VALUES (@id, @reason, @reasonText);',
         N'@id INT, @reason NVARCHAR(30), @reasonText NVARCHAR(500)', @id = @id, @reason = @reason, @reasonText = @reasonText;
+      -- 장애인 여부(036, 민감정보)도 지운다 — 칸이 있는 DB 에서만
+      IF COL_LENGTH(N'dbo.members', N'is_disabled') IS NOT NULL
+        EXEC sp_executesql N'UPDATE dbo.members SET is_disabled = 0 WHERE member_id = @id', N'@id INT', @id = @id;
+      -- 추가 정보 · 보훈대상 여부(058)도 같이
+      IF COL_LENGTH(N'dbo.members', N'is_veteran') IS NOT NULL
+        EXEC sp_executesql N'
+          UPDATE dbo.members SET education_status = NULL, graduated_on = NULL, degree_purpose = NULL, degree_purpose_etc = NULL,
+            hope_major = NULL, hope_major_etc = NULL, qualifications = NULL, is_veteran = 0
+          WHERE member_id = @id', N'@id INT', @id = @id;
       COMMIT;
       SELECT N'ok' AS result, NULL AS studying, NULL AS paying;`);
   const row = r.recordset[0];

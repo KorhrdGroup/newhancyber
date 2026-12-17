@@ -3,6 +3,7 @@ import Link from "next/link";
 import { CbIconFlow } from "@/components/credit-bank/CbFlow";
 import { Notes, PracticeSection, RefNotes } from "@/components/practice-support/PracticeParts";
 import { DataTable } from "@/components/social-worker/SwParts";
+import { callCentersOf, getLayoutSite } from "@/lib/site";
 import "@/styles/classroom.css";
 import "@/styles/learning-extra.css";
 import "@/styles/credit-bank.css";
@@ -19,7 +20,8 @@ const refundSteps: [string, string][] = [
 ];
 
 /** 학습비 반환규정 — 수강규정과 같은 흰 바탕 틀: 환불 절차 그림 + 안내 목록 + 반환 기준 표 */
-export default function CourseRefundPage() {
+export default async function CourseRefundPage() {
+  const { registration } = callCentersOf((await getLayoutSite()).info);
   return (
     <main className="wrapper">
       <div className="container lx-page lx-page--top lx-page--plain cr-rules">
@@ -52,7 +54,7 @@ export default function CourseRefundPage() {
               "환불요청일이 포함된 주차의 학습범위까지 학습을 하지 않았어도 해당 주차까지 학습한 것으로 간주하여 수강료에서 감안 후 환불됩니다.",
               "신용카드 결제의 경우 청구기간 이전이면 결제되지 않으며, 청구기간 이후면 익월 결제내역에서 차감됩니다.",
               "실시간 계좌이체, 무통장 입금의 경우 지정한 계좌로 입금되며, 환불/취소일자 및 금액이 노출됩니다.",
-              "환불완료 시 안내문자를 발송드리며, 관련하여 추가 문의사항이 있으신 학습자님께서는 한평생원격교육원 수강신청 문의(1661-7769)로 연락주시기 바랍니다.",
+              `환불완료 시 안내문자를 발송드리며, 관련하여 추가 문의사항이 있으신 학습자님께서는 한평생원격교육원 수강신청 문의(${registration.phone})로 연락주시기 바랍니다.`,
             ]}
           />
         </PracticeSection>

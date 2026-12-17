@@ -1,6 +1,7 @@
 import "server-only";
 import { EXAM_APPEAL_KINDS, ETC_APPEAL_KINDS, type AppealGroup, type EtcAppealKind } from "@/lib/appealRules";
 import { getPool, sql } from "./client";
+import { ON_PAPER, PAPER_NO } from "./examPaper";
 
 /**
  * 마이페이지 이의신청 — dbo.appeals (DB 002 · 008). 교강사 사이트와 같은 나눔(newhancyber-tor src/lib/db/studyAppeals.ts):
@@ -20,7 +21,15 @@ const kindList = (kinds: readonly string[]) => kinds.map((k) => `N'${k}'`).join(
 const NOT_CONFIRMED = (enrollment: string) =>
   `NOT EXISTS (SELECT 1 FROM dbo.conf_grades cg WHERE cg.enrollment_id = ${enrollment} AND cg.confirmed_at IS NOT NULL)`;
 /** 시험은 마감이 지난 것만 — 마감 전에 문항 정오가 보이면 아직 응시 중인 사람에게 정답이 샌다. 마감이 없는 시험은 받지 않는다 */
-const EXAM_CLOSED = (a: string) => `${a}.close_at IS NOT NULL AND SYSDATETIME() > ${a}.close_at`;
+/**
+ * 그 응시의 시험 기간이 끝났는지 — 추가 시험 응시(is_retest = 1)는 부여 기간(retest_grants.close_at) 기준.
+ * 추가 시험이 부여된 시험의 첫 응시는 성적에 들지 않으므로 신청 대상이 아니다 (DB 042). a = 평가 별칭, sb = 응시 별칭
+ */
+const EXAM_CLOSED = (a: string, sb = "sb") => `(
+  CASE WHEN ${sb}.is_retest = 1
+       THEN (SELECT rg.close_at FROM dbo.retest_grants rg WHERE rg.assessment_id = ${a}.assessment_id AND rg.enrollment_id = ${sb}.enrollment_id)
+       ELSE ${a}.close_at END) < SYSDATETIME()
+  AND (${sb}.is_retest = 1 OR NOT EXISTS (SELECT 1 FROM dbo.retest_grants rg2 WHERE rg2.assessment_id = ${a}.assessment_id AND rg2.enrollment_id = ${sb}.enrollment_id))`;
 /**
  * 실습 과목은 이의신청 대상이 아니다 — 옛 사이트 appealList.asp 의 `lect_type = '075001'`(일반 과목)과 같게.
  * 실습 점수는 교강사 실습 수강 관리가 따로 매긴다. 별칭.칸(e.class_id 등)을 넘길 것.
@@ -53,7 +62,7 @@ export async function listMyAppeals(memberId: number, group: AppealGroup): Promi
     SELECT TOP (200) ap.appeal_id AS appealId, ap.kind, co.name AS courseName, cl.class_no AS classNo, se.name AS semester,
       CASE WHEN q.question_id IS NULL THEN NULL
            ELSE a.kind + CASE WHEN a.kind = N'퀴즈' THEN N' ' + CAST(a.round_no AS NVARCHAR(5)) + N'회' ELSE N'' END
-                + N' ' + CAST(q.question_no AS NVARCHAR(5)) + N'번' END AS questionLabel,
+                + N' ' + CAST(${PAPER_NO("ap.submission_id")} AS NVARCHAR(5)) + N'번' END AS questionLabel,
       -- 「신청」으로 되돌린 신청에 남은 처리 의견 · 처리일은 보이지 않는다(교강사 · 관리자가 다시 처리하기 전까지)
       ISNULL(ap.content, N'') AS content, ap.status, ap.answer_fixed AS answerFixed,
       CASE WHEN ap.status = N'신청' THEN NULL ELSE ap.reply END AS reply,
@@ -124,7 +133,7 @@ export async function listMyAppealExams(memberId: number): Promise<AppealExamOpt
       co.name + N' ' + CAST(cl.class_no AS NVARCHAR(5)) + N'반 · ' + a.kind
         + CASE WHEN a.kind = N'퀴즈' THEN N' ' + CAST(a.round_no AS NVARCHAR(5)) + N'회' ELSE N'' END
         + CASE WHEN sb.is_retest = 1 THEN N' (추가 시험)' ELSE N'' END AS label,
-      q.question_id AS questionId, q.question_no AS questionNo, LEFT(q.content, 60) AS preview,
+      q.question_id AS questionId, ${PAPER_NO("sb.submission_id")} AS questionNo, LEFT(q.content, 60) AS preview,
       -- 정오는 채점이 끝났을 때만 (부분 점수는 is_correct 가 비어 있어 따로)
       CASE WHEN sb.status <> N'채점 완료' THEN N'채점 전'
            WHEN sa.is_correct = 1 THEN N'맞음' WHEN sa.is_correct = 0 THEN N'틀림'
@@ -139,8 +148,9 @@ export async function listMyAppealExams(memberId: number): Promise<AppealExamOpt
     JOIN dbo.courses co ON co.course_id = cl.course_id
     JOIN dbo.assessment_questions q ON q.assessment_id = a.assessment_id
     LEFT JOIN dbo.submission_answers sa ON sa.submission_id = sb.submission_id AND sa.question_id = q.question_id
-    WHERE sb.status IN (N'제출 완료', N'채점 완료') AND co.is_practice = 0 AND ${EXAM_CLOSED("a")} AND ${NOT_CONFIRMED("e.enrollment_id")}
-    ORDER BY se.study_start DESC, co.name, cl.class_no, ${KIND_ORDER("a")}, a.round_no, sb.is_retest, q.question_no`);
+    -- 무작위 출제(DB 041)면 그 응시 시험지에 나온 문항만
+    WHERE sb.status IN (N'제출 완료', N'채점 완료') AND co.is_practice = 0 AND ${ON_PAPER("sb.submission_id")} AND ${EXAM_CLOSED("a")} AND ${NOT_CONFIRMED("e.enrollment_id")}
+    ORDER BY se.study_start DESC, co.name, cl.class_no, ${KIND_ORDER("a")}, a.round_no, sb.is_retest, ${PAPER_NO("sb.submission_id")}`);
   const map = new Map<number, AppealExamOption>();
   for (const row of r.recordset) {
     let exam = map.get(row.submissionId);
@@ -183,7 +193,7 @@ export async function createExamAppeal(memberId: number, submissionId: number, q
       FROM dbo.submissions sb
       JOIN dbo.enrollments e ON e.enrollment_id = sb.enrollment_id AND e.member_id = @m AND e.status IN (N'수강 중', N'수료', N'미수료')
       JOIN dbo.assessments a ON a.assessment_id = sb.assessment_id AND a.kind IN (${kindList(EXAM_APPEAL_KINDS)})
-      JOIN dbo.assessment_questions q ON q.assessment_id = a.assessment_id AND q.question_id = @qid
+      JOIN dbo.assessment_questions q ON q.assessment_id = a.assessment_id AND q.question_id = @qid AND ${ON_PAPER("@sid")}
       WHERE sb.submission_id = @sid AND sb.status IN (N'제출 완료', N'채점 완료') AND ${EXAM_CLOSED("a")} AND ${NOT_CONFIRMED("sb.enrollment_id")}
         AND ${NOT_PRACTICE("e.class_id")};
       IF @enrollment IS NULL

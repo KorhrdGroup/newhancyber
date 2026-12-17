@@ -1,10 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type ChangeEvent } from "react";
 import { uploadPracticeDoc } from "@/app/popup/practice-documents/actions";
 import { Badge } from "@/components/my-classroom/ClassroomUI";
-import { checkPracticeFile, PRACTICE_FILE_ACCEPT, type PracticeDocState } from "@/lib/practiceDocs";
+import { checkPracticeFile, practiceAcceptFor, type PracticeDocState } from "@/lib/practiceDocs";
 
 /** 파일 고르기 칸은 숨기고 라벨(버튼 모양)로 연다 — 화면 읽기 프로그램에도 숨김 */
 const HIDDEN = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" } as const;
@@ -16,8 +17,16 @@ export interface PracticeDocRowView {
   state: PracticeDocState;
   /** 지금 쓰는 파일 — 없으면 null */
   file: { fileId: number; fileName: string; uploadedAt: string } | null;
-  /** 올릴 수 있는지 (묶음 확인 완료 · 성적 확정 · 수강 상태로 막힘) */
+  /** 파일이 여러 개인 서류(실습기관현황서) — 낸 수 / 내야 할 수 */
+  files: { have: number; need: number; /** 아직 제출이 아니고 파일이 모자람 */ short: boolean } | null;
+  /** 서류 창에서 내는 서류 (이수 과목 체크 · 파일 세 개) — 표에서는 창을 여는 버튼 */
+  inWindow: boolean;
+  /** 올릴 수 있는지 (그 서류 확인 완료 · 성적 확정 · 수강 상태로 막힘) */
   canUpload: boolean;
+  /** 서류 줄(DB 044)이 있는지 — 있어야 댓글을 남길 수 있다 */
+  hasRecord: boolean;
+  /** 댓글 수 (지운 것 뺌) */
+  commentCount: number;
 }
 
 /**
@@ -39,7 +48,7 @@ export default function PracticeDocsTable({ classId, rows }: { classId: number; 
     input.value = ""; // 같은 파일을 다시 골라도 change 가 오게
     if (!file || pending || sending.current) return;
     const n = ++tries.current;
-    const bad = checkPracticeFile(file);
+    const bad = checkPracticeFile(file, { id: docId });
     if (bad) {
       setMessage({ text: bad, ok: false, n });
       return;
@@ -79,6 +88,7 @@ export default function PracticeDocsTable({ classId, rows }: { classId: number; 
             <th>상태</th>
             <th>낸 파일</th>
             <th>올리기</th>
+            <th>보기 · 댓글</th>
           </tr>
         </thead>
         <tbody>
@@ -92,7 +102,9 @@ export default function PracticeDocsTable({ classId, rows }: { classId: number; 
                 </td>
                 <td className="is-left ds-table-stack-text">
                   {doc.description}
-                  {doc.state === "다시 올려 주세요" && <p className="pp-note ds-text-danger ds-mt-4">담당 교강사가 다시 내도록 표시했어요. 서류를 확인하고 다시 올려 주세요.</p>}
+                  {doc.state === "수정 요청" && (
+                    <p className="pp-note ds-text-danger ds-mt-4">고쳐 내도록 요청받았어요. 「보기 · 댓글」에서 요청 내용을 확인하고 다시 올려 주세요.</p>
+                  )}
                 </td>
                 <td data-label="상태">
                   <Badge>{doc.state}</Badge>
@@ -108,11 +120,24 @@ export default function PracticeDocsTable({ classId, rows }: { classId: number; 
                   ) : (
                     "-"
                   )}
+                  {doc.files && doc.files.have > 0 && (
+                    <p className={`pp-note ds-mt-4${doc.files.short ? " ds-text-danger" : ""}`}>
+                      파일 {doc.files.have}/{doc.files.need}개{doc.files.short ? " — 모두 올려야 제출돼요" : ""}
+                    </p>
+                  )}
                 </td>
                 <td data-label="올리기">
-                  {doc.canUpload ? (
+                  {doc.canUpload && doc.inWindow ? (
+                    <Link
+                      href={`/popup/practice-documents/${classId}/${doc.id}`}
+                      className={`ds-btn ds-btn--sm ${doc.file ? "ds-btn--secondary" : "ds-btn--primary"}`}
+                      aria-label={`${doc.label} ${doc.state !== "미제출" ? "다시 내기" : doc.hasRecord ? "이어서 내기" : "작성하고 내기"}`}
+                    >
+                      {doc.state !== "미제출" ? "다시 내기" : doc.hasRecord ? "이어서 내기" : "작성하고 내기"}
+                    </Link>
+                  ) : doc.canUpload ? (
                     <>
-                      <input id={inputId} type="file" accept={PRACTICE_FILE_ACCEPT} style={HIDDEN} tabIndex={-1} aria-hidden="true" onChange={onPick(doc.id)} disabled={pending} />
+                      <input id={inputId} type="file" accept={practiceAcceptFor(doc)} style={HIDDEN} tabIndex={-1} aria-hidden="true" onChange={onPick(doc.id)} disabled={pending} />
                       <label
                         htmlFor={inputId}
                         className={`ds-btn ds-btn--sm ${doc.file ? "ds-btn--secondary" : "ds-btn--primary"}`}
@@ -134,6 +159,11 @@ export default function PracticeDocsTable({ classId, rows }: { classId: number; 
                   ) : (
                     "-"
                   )}
+                </td>
+                <td data-label="보기 · 댓글">
+                  <Link href={`/popup/practice-documents/${classId}/${doc.id}`} className="ds-btn ds-btn--sm ds-btn--secondary">
+                    보기{doc.commentCount > 0 ? ` · 댓글 ${doc.commentCount}` : ""}
+                  </Link>
                 </td>
               </tr>
             );

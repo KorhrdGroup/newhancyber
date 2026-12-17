@@ -3,8 +3,10 @@ import Link from "next/link";
 import PageTabs from "@/components/common/PageTabs";
 import InquiryList, { type Inquiry } from "@/components/learning-support/extra/InquiryList";
 import { kstDate } from "@/components/learning-support/DbBoard";
+import { toReplies } from "@/components/learning-support/extra/MemberInquiries";
 import MyPageShell from "@/components/my-page/MyPageShell";
 import { isDbConfigured } from "@/lib/db/client";
+import { listMyReplies, type MyReply } from "@/lib/db/myQuestions";
 import { listMyQna, QNA_LIST_MAX, type QnaRow } from "@/lib/db/studyQna";
 import { myPageBoardTabs } from "@/lib/navigation";
 import { errorSummary, loadCurrentMember } from "@/lib/publicBoards";
@@ -14,14 +16,24 @@ export const metadata: Metadata = { title: "학습 Q&A - 학습 게시판 - 마�
 const DESC = "수강 중인 과목의 공지와 학습 자료, 내 질문과 1:1 문의를 모아 볼 수 있습니다.";
 
 /** DB 줄 → 펼침 목록 모양. 답변은 answer_content 가 있을 때만 */
-const toItems = (rows: QnaRow[]): Inquiry[] =>
+const toItems = (rows: QnaRow[], replies: Map<number, MyReply[]>): Inquiry[] =>
   rows.map((r) => ({
     id: String(r.postId),
     tag: r.course,
     title: r.title,
     date: kstDate(r.createdAt),
     body: r.content ?? "",
-    answer: r.answerContent ? { date: r.answeredAt ? kstDate(r.answeredAt) : "", body: r.answerContent, by: r.answeredBy } : undefined,
+    file: r.fileId && r.fileName ? { id: r.fileId, name: r.fileName } : null,
+    answer: r.answerContent
+      ? {
+          date: r.answeredAt ? kstDate(r.answeredAt) : "",
+          body: r.answerContent,
+          by: r.answeredBy,
+          title: r.answerTitle,
+          file: r.answerFileId && r.answerFileName ? { id: r.answerFileId, name: r.answerFileName } : null,
+        }
+      : undefined,
+    more: toReplies(replies.get(r.postId)),
   }));
 
 /**
@@ -31,14 +43,15 @@ const toItems = (rows: QnaRow[]): Inquiry[] =>
 export default async function StudyBoardQnaPage() {
   const member = isDbConfigured() ? await loadCurrentMember() : "failed";
   let rows: QnaRow[] | null = null;
+  let replies = new Map<number, MyReply[]>();
   if (member && member !== "failed") {
     try {
-      rows = await listMyQna(member.memberId);
+      [rows, replies] = await Promise.all([listMyQna(member.memberId), listMyReplies(member.memberId, "study_qna")]);
     } catch (err) {
       console.error("학습 Q&A 목록 읽기 실패", errorSummary(err));
     }
   }
-  const items = rows ? toItems(rows) : [];
+  const items = rows ? toItems(rows, replies) : [];
 
   return (
     <MyPageShell title="학습 게시판" desc={DESC}>
@@ -68,7 +81,7 @@ export default async function StudyBoardQnaPage() {
       ) : !rows ? (
         <p className="cr-empty">지금은 질문을 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요.</p>
       ) : (
-        <InquiryList items={items} emptyText="남긴 질문이 없습니다." waitingText="담당 교강사가 확인한 뒤 답해 드려요." />
+        <InquiryList items={items} board="study_qna" editBase="/my-page/study-board/qna/write" emptyText="남긴 질문이 없습니다." waitingText="담당 교강사가 확인한 뒤 답해 드려요." />
       )}
     </MyPageShell>
   );

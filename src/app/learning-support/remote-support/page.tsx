@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import StepDivider from "@/components/learning-support/extra/StepDivider";
-import { SUPPORT_PHONE } from "@/lib/contact";
+import { callCentersOf, getLayoutSite } from "@/lib/site";
 
 export const metadata: Metadata = { title: "원격지원" };
 
@@ -9,7 +9,8 @@ export const metadata: Metadata = { title: "원격지원" };
 const remoteButtons = ["수강신청 및 학습문의 바로가기", "출석 및 시험 관련문의 바로가기"];
 
 /** 원격지원 — 공지사항·FAQ 와 같은 흰 바탕 틀, 단계는 STEP 소제목 + 내용, 단계 사이는 연결선 (디자인 시스템 카드·버튼) */
-export default function LearningRemoteSupportPage() {
+export default async function LearningRemoteSupportPage() {
+  const { support } = callCentersOf((await getLayoutSite()).info);
   return (
     <main className="wrapper">
       <div className="container lx-page lx-page--top lx-page--plain">
@@ -30,7 +31,7 @@ export default function LearningRemoteSupportPage() {
             </div>
             <div className="ds-stat">
               <p className="ds-stat-label">출석 및 시험 관련문의</p>
-              <p className="ds-stat-value">{SUPPORT_PHONE}</p>
+              <p className="ds-stat-value">{support.phone}</p>
             </div>
           </div>
         </section>
@@ -60,8 +61,8 @@ export default function LearningRemoteSupportPage() {
             <span className="lx-step-label">STEP 3</span> 기술지원 담당자의 안내에 따라 주세요.
           </h2>
           <ul className="lx-notes">
-            <li className="page-list-item">원격지원 서비스 이용 가능 시간: 평일 09:00 ~ 18:00 (점심시간 12:00 ~ 13:00 제외)</li>
-            <li className="page-list-item">토요일 · 공휴일은 쉽니다.</li>
+            <li className="page-list-item">원격지원 서비스 이용 가능 시간: {support.hours} (점심시간 {support.lunch} 제외)</li>
+            {support.closed && <li className="page-list-item">{support.closed}</li>}
           </ul>
         </section>
       </div>

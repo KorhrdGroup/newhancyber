@@ -5,17 +5,19 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import { createInquiry } from "@/app/learning-support/inquiry/actions";
 import { INQUIRY_CONTENT_MAX, INQUIRY_TITLE_MAX } from "@/app/learning-support/inquiry/limits";
+import { QNA_FILE_ACCEPT, qnaFileTooBig } from "@/lib/qnaRules";
 
 const LIST = "/learning-support/inquiry";
 
 /**
  * 1:1 문의 쓰기 (제목·내용) — 서버 액션 createInquiry 가 board_posts(qna)에 넣는다.
- * 첨부파일 칸은 뺐다: 관리자 1:1 문의는 첨부가 없어(boards.ts files: false) 올려도 남길 곳 · 볼 곳이 없다.
+ * 첨부파일 한 개(옛 usr_board_in.asp, DB 052) — 관리자 1:1 문의 상세에서 받는다.
+ * edit 가 있으면 답변 전 내 문의 고치기(DB 064).
  */
-export default function InquiryWriteForm() {
+export default function InquiryWriteForm({ edit }: { edit?: { postId: number; title: string; content: string; fileName: string | null } }) {
   const router = useRouter();
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  const [title, setTitle] = useState(edit?.title ?? "");
+  const [body, setBody] = useState(edit?.content ?? "");
   const [pending, startTransition] = useTransition();
   // 알림창(alert) 대신 등록 버튼 위 안내 — n 은 같은 문장이 다시 와도 새로 읽히게
   const [notice, setNotice] = useState<{ text: string; n: number } | null>(null);
@@ -34,6 +36,11 @@ export default function InquiryWriteForm() {
       document.getElementById("inquiry-body")?.focus();
       return;
     }
+    if (qnaFileTooBig(e.currentTarget)) {
+      say("첨부는 4MB 까지 올릴 수 있어요.");
+      document.getElementById("inquiry-file")?.focus();
+      return;
+    }
     const data = new FormData(e.currentTarget);
     startTransition(async () => {
       try {
@@ -44,7 +51,7 @@ export default function InquiryWriteForm() {
           router.push(LIST);
           router.refresh();
         } else if (result.needLogin) {
-          router.push(`/member/login?next=${encodeURIComponent("/learning-support/inquiry/write")}`);
+          router.push(`/member/login?next=${encodeURIComponent(`/learning-support/inquiry/write${edit ? `?edit=${edit.postId}` : ""}`)}`);
         } else if (result.field) {
           document.getElementById(result.field)?.focus();
         }
@@ -56,6 +63,7 @@ export default function InquiryWriteForm() {
 
   return (
     <form method="post" className="lx-panel lx-form" onSubmit={handleSubmit}>
+      {edit && <input type="hidden" name="postId" value={edit.postId} />}
       <div className="lx-field">
         <label className="ds-label" htmlFor="inquiry-title">
           제목
@@ -93,6 +101,21 @@ export default function InquiryWriteForm() {
         />
       </div>
 
+      <div className="lx-field">
+        <label className="ds-label" htmlFor="inquiry-file">
+          첨부파일 (한 개 · 4MB 까지)
+        </label>
+        <input id="inquiry-file" name="file" type="file" accept={QNA_FILE_ACCEPT} className="ds-input" onChange={() => setNotice(null)} />
+        {edit?.fileName && (
+          <p className="lx-post-meta">
+            지금 첨부: {edit.fileName} — 새로 고르면 바꿔요.{" "}
+            <label>
+              <input type="checkbox" name="removeFile" value="1" /> 이 파일 빼기
+            </label>
+          </p>
+        )}
+      </div>
+
       {notice && (
         <p key={notice.n} className="ds-text-danger" role="alert">
           {notice.text}
@@ -103,7 +126,7 @@ export default function InquiryWriteForm() {
           취소
         </Link>
         <button type="submit" className="ds-btn ds-btn--primary ds-btn--lg" disabled={pending}>
-          {pending ? "등록 중…" : "등록"}
+          {edit ? (pending ? "고치는 중…" : "고치기") : pending ? "등록 중…" : "등록"}
         </button>
       </div>
     </form>

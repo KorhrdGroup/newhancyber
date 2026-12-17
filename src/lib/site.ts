@@ -2,6 +2,7 @@ import "server-only";
 import { PHASE_PRODUCTION_BUILD } from "next/constants";
 import { unstable_cache } from "next/cache";
 import type { NavGroup } from "@/types/navigation";
+import { REGISTRATION_PHONE, SUPPORT_PHONE } from "./contact";
 import { isDbConfigured } from "./db/client";
 import {
   readActivePopups,
@@ -117,7 +118,7 @@ const readLayout = unstable_cache(
         .filter((r): r is RelatedSite => r.url !== null && /^https?:/.test(r.url)),
     } satisfies LayoutSite;
   },
-  ["site-layout-v1"],
+  ["site-layout-v2"],
   { revalidate: CACHE_SECONDS, tags: ["site"] },
 );
 
@@ -125,6 +126,39 @@ export async function getLayoutSite(): Promise<LayoutSite> {
   const r = await safely("머리말 · 바닥글", readLayout, null);
   if (!r) return { menus: null, info: null, related: null };
   return { ...r, related: r.related.length ? r.related : null };
+}
+
+// ── 고객센터 번호 · 시간 ─────────────────────────────────
+
+export interface CenterHours {
+  phone: string;
+  /** 「평일 09:00 ~ 18:00」 */
+  hours: string;
+  /** 「12:00 ~ 13:00」 */
+  lunch: string;
+  /** 「주말 · 공휴일 휴무」 — 없으면 빈 글 */
+  closed: string;
+}
+
+export interface CallCenters {
+  registration: CenterHours;
+  support: CenterHours;
+}
+
+/** 관리자 「기본정보 관리」의 시간 글 — 끝의 괄호(「평일 09:00 ~ 18:00 (주말 · 공휴일 휴무)」)는 쉬는 날로 나눠 보인다 */
+function splitHours(text: string): { hours: string; closed: string } {
+  const m = text.trim().match(/^(.+?)\s*\(([^()]+)\)$/);
+  return m ? { hours: m[1], closed: m[2].trim() } : { hours: text.trim(), closed: "" };
+}
+
+/** 수강신청 문의 · 학습지원 문의의 번호와 상담 · 점심 시간 — 관리자 「기본정보 관리」(DB 027 · 060), 못 읽으면 코드 값 */
+export function callCentersOf(info: SiteInfo | null): CallCenters {
+  const base = { hours: "평일 09:00 ~ 18:00", lunch: "12:00 ~ 13:00", closed: "주말 · 공휴일 휴무" };
+  if (!info) return { registration: { phone: REGISTRATION_PHONE, ...base }, support: { phone: SUPPORT_PHONE, ...base } };
+  return {
+    registration: { phone: info.enrollPhone, ...splitHours(info.consultHours), lunch: info.lunchHours },
+    support: { phone: info.supportPhone, ...splitHours(info.supportHours), lunch: info.supportLunchHours },
+  };
 }
 
 // ── 메인 배너 · 팝업 ─────────────────────────────────────
@@ -138,6 +172,8 @@ export interface SiteBanner {
   href: string | null;
   /** 그림 주소 (?v= 로 길게 캐시) */
   image: string;
+  /** 휴대폰 그림 주소 (DB 036 모바일 이미지가 있을 때만) */
+  mobileImage: string | null;
 }
 
 export interface SitePopup {
@@ -164,6 +200,7 @@ const readMain = unstable_cache(
           desc: rest.join(" "),
           href: safeHref(b.linkUrl),
           image: `/site/images/banner/${b.bannerId}?v=${new Date(b.version).getTime()}`,
+          mobileImage: b.hasMobileImage ? `/site/images/banner-mobile/${b.bannerId}?v=${new Date(b.version).getTime()}` : null,
         };
       }),
       popups: popups.map(

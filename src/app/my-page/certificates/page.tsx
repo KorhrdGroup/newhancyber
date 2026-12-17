@@ -12,15 +12,16 @@ import { errorSummary, loadCurrentMember } from "@/lib/publicBoards";
 export const metadata: Metadata = { title: "수강 확인서 - 증명서 발급 - 마이페이지" };
 
 const GUIDE = [
-  "지금 수강 중인 과목의 수강 확인서를 발급받을 수 있어요.",
-  "발급받기를 누르면 출력 창이 열려요. 인쇄하거나 PDF로 저장해 쓰세요.",
-  "수강 확인서에는 현재 수강 중인 과목이 모두 함께 표시돼요.",
+  "수강 중이거나 수강을 마친 과목의 수강 확인서를 발급받을 수 있어요.",
+  "필요한 과목을 고르고 「발급받기」를 누르면 고른 과목이 한 장에 나와요. 인쇄하거나 PDF로 저장해 쓰세요.",
+  "출력 창을 열 때마다 새 발급번호가 찍혀요.",
 ];
-const EMPTY = "지금 수강 중인 과목이 없어요.";
+const EMPTY = "수강 확인서를 발급받을 과목이 없어요.";
+const BASE = "/popup/print/enrollment";
 const FAILED = "지금은 목록을 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요.";
 
 async function Rows() {
-  if (!isDbConfigured()) return <CertificateList guide={GUIDE} rows={getEnrollmentRows()} emptyText={EMPTY} />;
+  if (!isDbConfigured()) return <CertificateList guide={GUIDE} rows={getEnrollmentRows()} emptyText={EMPTY} printBase={BASE} />;
   const member = await loadCurrentMember();
   if (member === null) {
     return (
@@ -40,10 +41,10 @@ async function Rows() {
       failed = true;
     }
   }
-  return <CertificateList guide={GUIDE} rows={rows} emptyText={failed ? FAILED : EMPTY} />;
+  return <CertificateList guide={GUIDE} rows={rows} emptyText={failed ? FAILED : EMPTY} printBase={BASE} />;
 }
 
-/** U32 증명서 발급 — 수강 확인서 (DB: 내 수강 중 과목) */
+/** U32 증명서 발급 — 수강 확인서 (DB: 내 수강 중 · 수료 · 미수료 과목) */
 export default async function EnrollmentCertificatePage() {
   // 회원마다 다른 화면 — 요청마다 그린다
   await connection();

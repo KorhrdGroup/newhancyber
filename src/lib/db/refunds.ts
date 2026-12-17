@@ -83,7 +83,7 @@ export async function readRefundForm(memberId: number, paymentId: number): Promi
       JOIN dbo.courses co ON co.course_id = cl.course_id
       JOIN dbo.semesters s ON s.semester_id = cl.semester_id
       ${GRADE_SQL}
-      WHERE i.payment_id = @p AND p.member_id = @m
+      WHERE i.payment_id = @p AND p.member_id = @m AND i.changed_to_item_id IS NULL  -- 과목 변경으로 취소된 옛 줄은 숨김 (DB 043)
       ORDER BY i.payment_item_id`),
   ]);
   const h = head.recordset[0];
@@ -207,8 +207,8 @@ export async function listMemberRefunds(memberId: number): Promise<MemberRefundR
       REPLACE(CONVERT(CHAR(10), DATEADD(HOUR, 9, r.completed_at), 23), '-', '.') AS completedAt,
       r.amount, r.status, CASE WHEN r.status = N'환불 반려' THEN r.reject_reason END AS rejectReason,
       (SELECT TOP 1 co.name FROM dbo.payment_items i JOIN dbo.classes cl ON cl.class_id = i.class_id
-         JOIN dbo.courses co ON co.course_id = cl.course_id WHERE i.payment_id = p.payment_id ORDER BY i.payment_item_id) AS firstName,
-      (SELECT COUNT(*) FROM dbo.payment_items i WHERE i.payment_id = p.payment_id) AS itemCount
+         JOIN dbo.courses co ON co.course_id = cl.course_id WHERE i.payment_id = p.payment_id AND i.changed_to_item_id IS NULL ORDER BY i.payment_item_id) AS firstName,
+      (SELECT COUNT(*) FROM dbo.payment_items i WHERE i.payment_id = p.payment_id AND i.changed_to_item_id IS NULL) AS itemCount
     FROM dbo.refunds r JOIN dbo.payments p ON p.payment_id = r.payment_id
     WHERE p.member_id = @m
     ORDER BY r.requested_at DESC, r.refund_id DESC`);

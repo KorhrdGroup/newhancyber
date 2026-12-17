@@ -2,11 +2,13 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { currentMember } from "@/app/member/actions";
+import { askSession, SESSION_ENDED_TEXT } from "@/lib/sessionState";
 
 export interface CurrentMember {
   name: string;
   loginId: string;
+  /** 관리자가 「회원 화면 보기」로 보는 중이면 그 관리자 이름 (DB 067) */
+  viewer?: string;
 }
 
 interface MemberState {
@@ -31,10 +33,19 @@ export function MemberProvider({ children }: { children: React.ReactNode }) {
   /** 로그아웃 실패 — n 이 늘 때마다 안내를 새로 붙여 다시 읽힌다. 실패한 화면(path)에서만 보이고, 다른 화면으로 가면 사라진다 */
   const [logoutFail, setLogoutFail] = useState<{ n: number; path: string } | null>(null);
 
+  /** 다른 기기에서 로그인했거나 오래 쓰지 않아 끊겼을 때의 안내 (DB 065) — 닫거나 다시 로그인할 때까지 */
+  const [ended, setEnded] = useState<string | null>(null);
+
   useEffect(() => {
     let stale = false;
-    currentMember()
-      .then((m) => !stale && setMember(m))
+    askSession()
+      .then((r) => {
+        // 끊긴 까닭은 한 번만 온다(그때 쿠키를 지운다) — 그사이 화면을 옮겼어도 알린다
+        const text = SESSION_ENDED_TEXT[r.state];
+        if (text) setEnded(text);
+        else if (r.state === "ok") setEnded(null);
+        if (!stale) setMember(r.member);
+      })
       .catch(() => !stale && setMember(null));
     // 화면을 빨리 옮기면 늦게 온 옛 대답이 새 대답을 덮지 않게 한다
     return () => {
@@ -63,10 +74,28 @@ export function MemberProvider({ children }: { children: React.ReactNode }) {
   return (
     <MemberContext.Provider value={value}>
       {children}
+      {member?.viewer && (
+        <div className="admin-view-bar" role="status">
+          <span>
+            <strong>{member.name}</strong> 회원 화면을 보는 중 ({member.viewer}) · 보기 전용
+          </span>
+          <button type="button" onClick={() => void signOut()}>
+            그만 보기
+          </button>
+        </div>
+      )}
       {logoutFail && logoutFail.path === pathname && (
         <div key={logoutFail.n} className="member-toast" role="alert">
           <span>로그아웃하지 못했어요. 잠시 뒤 다시 시도해 주세요.</span>
           <button type="button" onClick={() => setLogoutFail(null)} aria-label="안내 닫기">
+            ×
+          </button>
+        </div>
+      )}
+      {ended && !(logoutFail && logoutFail.path === pathname) && (
+        <div className="member-toast" role="alert">
+          <span>{ended}</span>
+          <button type="button" onClick={() => setEnded(null)} aria-label="안내 닫기">
             ×
           </button>
         </div>

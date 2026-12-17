@@ -2,13 +2,17 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Badge } from "@/components/my-classroom/ClassroomUI";
 import { blockedReason, getMyAssessment, KIND_TO_TYPE } from "@/lib/classroom";
-import { readDiscussionPosts, WRITING_KINDS, type LearnerAssessment } from "@/lib/db/assessments";
+import Link from "next/link";
+import { WRITING_KINDS, type LearnerAssessment } from "@/lib/db/assessments";
+import { readDiscussionList } from "@/lib/db/discussions";
+import DiscussionWriteForm from "@/components/my-classroom/popups/DiscussionWriteForm";
 import PopupShell from "@/components/my-classroom/PopupShell";
 import PcGateNotice from "@/components/my-classroom/PcGateNotice";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate } from "@/lib/pcGate";
 import ExamSheet from "@/components/my-classroom/popups/ExamSheet";
 import WriteForm from "@/components/my-classroom/popups/WriteForm";
+import AssignmentFileForm from "@/components/my-classroom/popups/AssignmentFileForm";
 import {
   assessmentLabels,
   getAssessments,
@@ -150,7 +154,7 @@ async function DbAssessment({ la, courseId }: { la: LearnerAssessment; courseId:
   const blocked = blockedReason(la);
   const done = la.submissionStatus === "제출 완료" || la.submissionStatus === "채점 완료";
   const status = done ? "참여 완료" : la.phase === "before" ? "기간 전" : la.phase === "closed" ? "기간 종료" : "참여 전";
-  const posts = type === "discussion" ? await readDiscussionPosts(la.assessmentId, la.enrollmentId) : [];
+  const posts = type === "discussion" ? await readDiscussionList(la.assessmentId, la.enrollmentId) : [];
   const canWrite = !blocked && la.submissionStatus !== "채점 완료";
 
   return (
@@ -198,22 +202,50 @@ async function DbAssessment({ la, courseId }: { la: LearnerAssessment; courseId:
           </tbody>
         </table>
         <p className="pp-text ds-mt-16">{la.description?.trim() || guide[type]}</p>
+        {la.guideFileId && la.guideFileName && (
+          <p className="pp-note ds-mt-8">
+            첨부 :{" "}
+            <a href={`/popup/assessments/files/guide/${la.guideFileId}`} className="ds-text-brand" download>
+              {la.guideFileName}
+            </a>
+          </p>
+        )}
         {la.feedback && <p className="pp-note ds-mt-8">교강사 의견: {la.feedback}</p>}
       </div>
 
       {type === "discussion" && (
+        // 옛 disRsList.asp — 같은 차수 학습자 글 (번호 · 제목 · 등록자 · 등록일 · 조회수), 최근 글부터
         <div className="pp-box">
           <h3 className="pp-box-title">올라온 글 {posts.length}</h3>
-          {posts.length === 0 && <p className="pp-note">아직 올라온 글이 없어요.</p>}
-          {posts.map((post, i) => (
-            <div key={i} className="pp-post">
-              <div className="pp-post-head">
-                <span>{post.author}</span>
-                <span>{post.date}</span>
-              </div>
-              <p className="pp-post-body">{post.body}</p>
-            </div>
-          ))}
+          {posts.length === 0 ? (
+            <p className="pp-note">아직 올라온 글이 없어요.</p>
+          ) : (
+            <table className="ds-table pp-dis-table">
+              <thead>
+                <tr>
+                  <th className="pp-dis-hide-sm">번호</th>
+                  <th>제목</th>
+                  <th>등록자</th>
+                  <th className="pp-dis-hide-sm">등록일</th>
+                  <th>조회</th>
+                </tr>
+              </thead>
+              <tbody>
+                {posts.map((p, i) => (
+                  <tr key={p.submissionId}>
+                    <td className="pp-dis-hide-sm">{posts.length - i}</td>
+                    <td className="pp-dis-title">
+                      <Link prefetch={false} href={`/popup/assessments/${courseId}/discussion/post/${p.submissionId}?a=${la.assessmentId}`}>{p.title}</Link>
+                      {p.commentCount > 0 && <span className="pp-note"> [{p.commentCount}]</span>}
+                    </td>
+                    <td className={p.mine ? "pp-mine" : undefined}>{p.author}</td>
+                    <td className="pp-dis-hide-sm">{p.date}</td>
+                    <td>{p.viewCount.toLocaleString("ko-KR")}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       )}
 
@@ -228,21 +260,73 @@ async function DbAssessment({ la, courseId }: { la: LearnerAssessment; courseId:
         </div>
       )}
 
-      <div className="pp-box">
-        {canWrite ? (
-          <WriteForm
-            submitLabel={type === "discussion" ? "글 올리기" : `${label} 제출`}
-            placeholder={type === "discussion" ? "토론 주제에 대한 내 생각을 적어 주세요." : `${label} 내용을 적어 주세요.`}
-            db={{ classId: la.classId, assessmentId: la.assessmentId, initial: la.content ?? undefined }}
-          />
-        ) : (
-          <>
-            <p className="pp-text">{blocked ?? "채점이 끝나 고칠 수 없어요."}</p>
-            {la.content && <p className="pp-post-body ds-mt-12">{la.content}</p>}
-          </>
-        )}
-        {type === "assignment" && canWrite && <p className="pp-note ds-mt-8">첨부 파일 제출은 준비 중이에요. 내용은 글로 적어 주세요.</p>}
-      </div>
+      {type === "assignment" ? (
+        <div className="pp-box">
+          <h3 className="pp-box-title">낸 과제</h3>
+          {la.fileId && la.fileName ? (
+            <p className="pp-text">
+              <a href={`/popup/assessments/files/mine/${la.fileId}`} className="ds-text-brand" download>
+                {la.fileName}
+              </a>
+              {la.fileSize != null && <span className="pp-note"> ({fileSizeText(la.fileSize)})</span>}
+              {!la.fileTextRead && <span className="pp-note"> · 파일 안의 글을 읽지 못해 모사 검사에서 빠질 수 있어요</span>}
+            </p>
+          ) : la.content ? (
+            // 파일 제출 전(글로 내던 때)에 낸 과제
+            <p className="pp-post-body">{la.content}</p>
+          ) : (
+            <p className="pp-note">아직 낸 파일이 없어요.</p>
+          )}
+          <div className="ds-mt-16">
+            {canWrite ? (
+              <AssignmentFileForm classId={la.classId} assessmentId={la.assessmentId} resubmit={!!la.submissionStatus} />
+            ) : (
+              <p className="pp-text">{blocked ?? "채점이 끝나 바꿀 수 없어요."}</p>
+            )}
+          </div>
+        </div>
+      ) : type === "discussion" ? (
+        <div className="pp-box">
+          {canWrite ? (
+            <DiscussionWriteForm
+              classId={la.classId}
+              assessmentId={la.assessmentId}
+              initialTitle={la.postTitle ?? undefined}
+              initialBody={la.content ?? undefined}
+            />
+          ) : (
+            <>
+              <p className="pp-text">{blocked ?? "채점이 끝나 고칠 수 없어요."}</p>
+              {la.content && (
+                <>
+                  {la.postTitle && <p className="pp-box-title ds-mt-12">{la.postTitle}</p>}
+                  <p className="pp-post-body ds-mt-8">{la.content}</p>
+                </>
+              )}
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="pp-box">
+          {canWrite ? (
+            <WriteForm
+              submitLabel={`${label} 제출`}
+              placeholder={`${label} 내용을 적어 주세요.`}
+              db={{ classId: la.classId, assessmentId: la.assessmentId, initial: la.content ?? undefined }}
+            />
+          ) : (
+            <>
+              <p className="pp-text">{blocked ?? "채점이 끝나 고칠 수 없어요."}</p>
+              {la.content && <p className="pp-post-body ds-mt-12">{la.content}</p>}
+            </>
+          )}
+        </div>
+      )}
     </PopupShell>
   );
+}
+
+/** 파일 크기 — 1,234KB / 2.3MB */
+function fileSizeText(bytes: number): string {
+  return bytes >= 1024 * 1024 ? `${(bytes / 1024 / 1024).toFixed(1)}MB` : `${Math.max(1, Math.round(bytes / 1024)).toLocaleString("ko-KR")}KB`;
 }

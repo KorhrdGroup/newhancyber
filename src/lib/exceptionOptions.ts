@@ -25,6 +25,25 @@ export const KIND_LABELS: Record<ExceptionKind, string> = {
   "추가 시험 신청": "추가시험",
 };
 
+/**
+ * 마이페이지 메뉴별 구분 (12/9 회의 「예외처리는 IP·MAC 만, 공결은 별도 메뉴에서 학생이 신청」)
+ * - 각종 예외 신청 (/my-page/exceptions): 공인인증서 예외 · 중복 PC 등록
+ * - 공결 신청 (/my-page/absence): 공결 · 추가 시험 신청 (옛 「공결 및 추가시험 신청」 한 신청서)
+ * 관리자 「예외처리 관리」의 두 탭과 같은 나눔이다(관리자 src/lib/db/memberExceptions.ts EXCEPTION_TABS).
+ */
+export const MENU_KINDS = {
+  exceptions: ["공인인증서 예외", "중복 PC 등록"],
+  absence: ["공결", "추가 시험 신청"],
+} as const satisfies Record<string, readonly ExceptionKind[]>;
+export type ExceptionMenu = keyof typeof MENU_KINDS;
+export const menuOfKind = (kind: ExceptionKind): ExceptionMenu =>
+  (MENU_KINDS.absence as readonly ExceptionKind[]).includes(kind) ? "absence" : "exceptions";
+/** 메뉴별 신청 결과 주소 */
+export const RESULTS_PATH: Record<ExceptionMenu, string> = {
+  exceptions: "/my-page/exceptions/results",
+  absence: "/my-page/absence/results",
+};
+
 export const EXCEPTION_STATUSES = ["신청", "승인", "미승인"] as const;
 export type ExceptionStatusValue = (typeof EXCEPTION_STATUSES)[number];
 
@@ -35,15 +54,28 @@ export const CASE_DOCS: Record<CaseType, string> = { 가족: "가족관계증명
 
 /** 글 칸 길이 (content 는 NVARCHAR(2000) — 학기 · 과목 · 주차와 함께 들어간다) */
 export const EXCEPTION_REASON_MAX = 1000;
+/** 중복 PC 허용 인원(나 포함) — DB 036 CHECK 2~10 (12/9 회의 3) */
+export const ALLOWED_COUNT_MIN = 2;
+export const ALLOWED_COUNT_MAX = 10;
+
 export const PARTNER_ID_MAX = 50;
 
 /**
  * 증빙 서류 — 한 개, 4MB 까지. Vercel 이 한 번에 받는 양(4.5MB, next.config serverActions.bodySizeLimit) 안에 들게.
- * (DB 는 10MB 까지 받지만 보내는 길이 더 좁다.) 종류는 관리자가 그대로 내려받아 줄 수 있는 것 + 원본 신청서가 받던 오피스 문서.
+ * (DB 는 10MB 까지 받지만 보내는 길이 더 좁다.) 종류는 관리자가 그대로 내려받아 줄 수 있는 것 + 원본 신청서가 받던 오피스 문서
+ * + 휴대폰 사진(HEIC · HEIF, 12/9 회의 — 아이폰 기본 사진 형식).
  */
 export const EXCEPTION_FILE_MAX = 4 * 1024 * 1024;
-export const EXCEPTION_FILE_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "gif", "hwp", "hwpx", "doc", "docx", "xls", "xlsx"] as const;
-export const EXCEPTION_FILE_ACCEPT = EXCEPTION_FILE_EXTENSIONS.map((e) => `.${e}`).join(",");
+export const EXCEPTION_FILE_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "heic", "heif", "gif", "hwp", "hwpx", "doc", "docx", "xls", "xlsx"] as const;
+/** 확장자 + 그림 종류 — 종류(image/…)를 함께 적어야 휴대폰에서 「사진 보관함」이 열린다 */
+export const EXCEPTION_FILE_ACCEPT = [
+  ...EXCEPTION_FILE_EXTENSIONS.map((e) => `.${e}`),
+  "image/jpeg",
+  "image/png",
+  "image/heic",
+  "image/heif",
+  "application/pdf",
+].join(",");
 export const EXCEPTION_FILE_NOTE = `(첨부파일 최대 용량 : 4MB / 확장자 : ${EXCEPTION_FILE_EXTENSIONS.join(", ")})`;
 
 /** 고를 때 바로 하는 검사 (서버가 파일 앞머리까지 다시 본다) — 통과하면 빈 문자열 */

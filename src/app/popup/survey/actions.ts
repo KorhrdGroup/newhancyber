@@ -24,7 +24,7 @@ export async function submitSurveyAction(classId: number, answers: SurveyAnswerI
     const member = await getCurrentMember();
     if (!member) return { ok: false, message: "로그인한 뒤 참여할 수 있어요." };
     const r = await submitCourseSurvey(member.memberId, c, clean);
-    return r.ok ? { ok: true, message: "강의 평가를 제출했어요. 이제 성적을 볼 수 있어요." } : { ok: false, message: r.error };
+    return r.ok ? { ok: true, message: "강의 평가를 제출했어요. 이제 14주차 학습 · 기말고사 · 성적 보기를 할 수 있어요." } : { ok: false, message: r.error };
   } catch (err) {
     const e = err as { name?: string; code?: string; number?: number };
     console.error("[survey] submit failed", [e?.name, e?.code, e?.number].filter(Boolean).join(" "));

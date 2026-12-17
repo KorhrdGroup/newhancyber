@@ -1,9 +1,8 @@
-"use client";
-
-import { useState } from "react";
+import Link from "next/link";
 import { BoardTable, MobileBoardList, Pagination, SearchBox, type BoardColumn } from "@/components/learning-support/BoardParts";
 import type { BoardPost } from "@/components/learning-support/boardData";
-import { ORG_AREAS, ORG_TOTAL, practiceOrgs } from "./orgData";
+import { ORG_PAGE_SIZE, type OrgListRow } from "@/lib/db/practiceOrgs";
+import { ORG_AREAS, ORG_BASE, orgListHref, type OrgParams } from "./orgData";
 
 const columns: BoardColumn[] = [
   { key: "area", label: "지역", at: "before-title", width: 80 },
@@ -25,62 +24,66 @@ export function ExtArrow() {
 }
 
 /**
- * 실습기관 목록 — 공지사항과 같은 게시판 틀(검색 줄 · 표 · 페이지 번호).
+ * 실습기관 목록 — 공지사항과 같은 게시판 틀(검색 줄 · 표 · 페이지 번호). 지역 · 검색 · 쪽은 모두 주소로 움직인다.
  * 원본은 왼쪽 묶음에 지역 버튼을 펼쳐 두지만, 다른 게시판과 같은 한 단 구성을 지키려고 목록 위에 펼친다.
  */
-export default function OrgBoard({ initialArea = "전체" }: { initialArea?: string }) {
-  // 상세 화면의 '강원 실습기관 목록' 버튼처럼 ?area= 로 들어오면 그 지역부터
-  const [area, setArea] = useState(initialArea);
-
-  // TODO: API — 지역 · 검색어 · 페이지로 목록 조회. 지금은 원본 1페이지 20곳만 있다
-  const orgs = area === "전체" ? practiceOrgs : practiceOrgs.filter((o) => o.area === area);
-  const href = (no: string) => `/practice-support/organizations/${no}`;
-  const posts: BoardPost[] = orgs.map((o) => ({
-    number: String(o.number),
-    title: o.title,
-    date: o.date,
+export default function OrgBoard({ rows, total, params, failed }: { rows: OrgListRow[]; total: number; params: OrgParams; failed: boolean }) {
+  const href = (no: string) => `${ORG_BASE}/${encodeURIComponent(no)}`;
+  const num = (i: number) => String(total - (params.page - 1) * ORG_PAGE_SIZE - i);
+  const posts: BoardPost[] = rows.map((o, i) => ({
+    number: num(i),
+    title: `<${o.city}> ${o.name} 사회복지현장실습 선정기관`,
+    date: o.selectedOn ?? "-",
     href: href(o.no),
     cells: { area: o.area, kind: o.kind },
   }));
-  const total = area === "전체" ? ORG_TOTAL : orgs.length;
-  // 휴대폰은 폭이 좁아 원본 제목("<강원 강릉시> OO 사회복지현장실습 선정기관")에서 기관 이름만 제목으로, 시·군과 선정일은 아래 줄로
-  const mobilePosts: BoardPost[] = orgs.map((o) => ({
-    number: String(o.number),
+  // 휴대폰은 폭이 좁아 기관 이름만 제목으로, 시·군과 선정일은 아래 줄로
+  const mobilePosts: BoardPost[] = rows.map((o, i) => ({
+    number: num(i),
     title: o.name,
-    date: o.date,
+    date: o.selectedOn ?? "",
     href: href(o.no),
-    meta: `${o.city} · 선정일 ${o.date}`,
+    meta: [o.city, o.selectedOn && `선정일 ${o.selectedOn}`].filter(Boolean).join(" · "),
   }));
-
-  const areaButtons = (
-    <div className="po-areas" role="group" aria-label="지역 선택">
-      {["전체", ...ORG_AREAS].map((a) => (
-        <button
-          key={a}
-          type="button"
-          className={`po-area-btn${a === area ? " is-active" : ""}`}
-          aria-pressed={a === area}
-          onClick={() => setArea(a)}
-        >
-          {a}
-        </button>
-      ))}
-    </div>
+  const empty = (
+    <p className="cr-empty" role={failed ? "alert" : undefined}>
+      {failed ? "지금은 목록을 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요." : params.q ? "찾는 기관이 없습니다. 검색어를 바꿔 보세요." : "등록된 기관이 없습니다."}
+    </p>
   );
-  const empty = <p className="cr-empty">이 지역에 등록된 기관이 없습니다.</p>;
-  const mobileList =
-    mobilePosts.length > 0 ? <MobileBoardList kind="notice" posts={mobilePosts} dateLabel={null} /> : <div className="mobile-only">{empty}</div>;
-  const table = posts.length > 0 ? <BoardTable posts={posts} columns={columns} dateLabel="선정일" /> : empty;
-
+  const search = (
+    <SearchBox
+      total={failed ? undefined : total}
+      scopes={scopes}
+      search={{ action: ORG_BASE, q: params.q, scope: params.scope, hidden: params.area ? { area: params.area } : undefined }}
+    />
+  );
   return (
     <>
-      {areaButtons}
-      {mobileList}
-      <div className="desktop-only">
-        <SearchBox total={total} scopes={scopes} />
-        {table}
-      </div>
-      <Pagination />
+      <nav className="po-areas" aria-label="지역 선택">
+        {[null, ...ORG_AREAS].map((a) => (
+          <Link
+            key={a ?? "전체"}
+            href={orgListHref({ ...params, area: a, page: 1 })}
+            className={`po-area-btn${a === params.area ? " is-active" : ""}`}
+            aria-current={a === params.area ? "page" : undefined}
+            scroll={false}
+          >
+            {a ?? "전체"}
+          </Link>
+        ))}
+      </nav>
+      {search}
+      {rows.length > 0 ? (
+        <>
+          <MobileBoardList kind="notice" posts={mobilePosts} dateLabel={null} />
+          <div className="desktop-only">
+            <BoardTable posts={posts} columns={columns} dateLabel="선정일" />
+          </div>
+          <Pagination pages={Math.ceil(total / ORG_PAGE_SIZE)} current={params.page} hrefFor={(page) => orgListHref({ ...params, page })} />
+        </>
+      ) : (
+        empty
+      )}
     </>
   );
 }
