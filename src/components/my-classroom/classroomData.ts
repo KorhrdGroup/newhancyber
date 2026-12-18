@@ -17,8 +17,19 @@ export interface Course {
   instructor: string;
   studyStart: string;
   studyEnd: string;
-  /** 복습 가능 기간 끝 (종료된 과목) */
+  /** 복습 가능 기간 시작 · 끝 (종료된 과목, DB 만 — classes.review_start ~ review_end) */
+  reviewStart?: string;
   reviewEnd?: string;
+  /** 강의실에 들어갈 수 없는 까닭 (DB 만 — src/lib/roomGate.ts studyBlocked, 들어갈 수 있으면 없음) */
+  entryBlocked?: string;
+  /** 복습할 수 없는 까닭 (DB 만 — 복습 기간 밖) */
+  reviewBlocked?: string;
+  /** 실습 과목: 사전 서류 1 · 2차 묶음이 모두 「완료」인지 (옛 pra_f_stat · pra_s_stat — 강의실 입장 조건) */
+  preDocsComplete?: boolean;
+  /** 반이 배정됐는지 (DB 만 — 미배정이면 교강사 칸에 「반 미배정」) */
+  hasDivision?: boolean;
+  /** 실습 과목 강의실 카드 (DB 만 — 옛 stdPraView.asp) */
+  practice?: PracticeRoom;
   /** 진도율 0~100 */
   progress: number;
   creditRecognition: string;
@@ -32,6 +43,31 @@ export interface Course {
   grade?: GradeResult;
   /** DB 수강 상태 (수강 대기 · 수강 중 · 수료 · 미수료) — 샘플은 없음 */
   status?: string;
+}
+
+/** 실습 평가회 한 칸 — 출석했나 · 출석 날짜 · 관리자가 정한 일시(DB 036) */
+export interface PracticeMeeting {
+  attended: boolean;
+  date?: string;
+  at?: string;
+}
+
+/** 실습 강의실 카드 (옛 stdPraView.asp — 사회복지: OT · 중간 · 최종 평가회, 평생교육: OT · 과제) */
+export interface PracticeRoom {
+  /** 사회복지 실습 (courses.practice_type) — 아니면 평생교육 */
+  social: boolean;
+  ot: PracticeMeeting;
+  mid: PracticeMeeting;
+  final: PracticeMeeting;
+  /** 현장방문평가 · 실습평가 점수 (0 보다 크면 채점 — 옛 pra_vt_sc · pra_ev_sc) */
+  siteScore: number | null;
+  evalScore: number | null;
+  /** 실습일지 — 「완료」면 점수 (옛 PRA_CONT 078008 · pra_rt_sc) */
+  journalDone: boolean;
+  journalScore: number | null;
+  journalStatus: string | null;
+  /** 과제 반영 비율 — 0 이면 과제 카드 「해당없음」 (평생교육, 옛 hw_rate) */
+  homeworkWeight: number;
 }
 
 /** 「학습 가능」은 DB 화면 — 차시별 학습 기록이 없어 열렸는지만 알 때 (src/lib/classroom.ts) */
@@ -78,6 +114,9 @@ export interface Assessment {
   status: AssessmentStatus;
   score?: number;
   maxScore: number;
+  /** DB 만 — 응시일 · 채점일 (「YYYY.MM.DD」, 성적 보기 — 옛 gradeResult.asp) */
+  takenOn?: string;
+  gradedOn?: string;
 }
 
 export interface GradeItem {

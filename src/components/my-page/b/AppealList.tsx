@@ -25,7 +25,10 @@ function fromDb(row: MyAppealRow, group: AppealGroup): AppealView {
     body = nl < 0 ? "" : body.slice(nl + 1);
   }
   const what = row.questionLabel ?? row.kind;
+  const open = row.status === "신청" && !row.answerFixed;
   return {
+    deletable: open,
+    editable: open && group === "etc",
     id: String(row.appealId),
     status: row.status,
     tone: tone[row.status] ?? "neutral",

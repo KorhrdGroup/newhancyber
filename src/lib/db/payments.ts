@@ -2,6 +2,7 @@ import "server-only";
 import { getPool, sql } from "./client";
 import { RESET_ENROLLMENT_GRADING_SQL, syncEnrollmentGradingSql } from "../gradingCriteria";
 import { ASSIGN_DIVISIONS_SQL } from "../classDivisions";
+import { SYLLABUS_UNREAD_SQL } from "./cart";
 
 /**
  * 결제 신청 — dbo.payments · payment_items · enrollments (LMS 「결제 관리」가 보는 표). 표 뜻은 newhancyber-lms
@@ -34,7 +35,8 @@ export type PaymentMethodKey = keyof typeof PAYMENT_METHOD_NAMES;
 
 /** 결제할 수 없는 까닭 (차수마다) */
 /** divFull · noDiv — 반 배정(DB 046) 실패: 반 정원이 모두 참 · 반이 없음 (옛 pay_run 「정원이 초과」 · 「분반이 불가능」) */
-export type PaymentBlockReason = "notFound" | "notOpen" | "closed" | "applied" | "divFull" | "noDiv";
+/** syllabus — 장바구니에서 강의계획서를 열어 보지 않은 차수 (옛 cart.asp goPay, DB 071 — 칸이 없는 DB 는 건너뜀) */
+export type PaymentBlockReason = "notFound" | "notOpen" | "closed" | "applied" | "divFull" | "noDiv" | "syllabus";
 
 export type CreatePaymentResult =
   | { ok: true; paymentId: number }
@@ -76,6 +78,8 @@ export async function createPaidPayment(input: {
       DECLARE @want TABLE (id INT PRIMARY KEY);
       INSERT INTO @want (id)
         SELECT DISTINCT TRY_CAST(value AS INT) FROM STRING_SPLIT(@ids, ',') WHERE TRY_CAST(value AS INT) IS NOT NULL;
+      -- 1-0. 장바구니에서 강의계획서를 열어 보지 않은 차수 (@unread)
+      ${SYLLABUS_UNREAD_SQL}
 
       -- 1. 차수를 잠그고 지금 값으로 다시 본다 (disc = 쿠폰으로 깎는 금액, 아래 1-2 에서 채운다)
       DECLARE @c TABLE (class_id INT PRIMARY KEY, list_price INT NOT NULL, fee INT NOT NULL, reason NVARCHAR(10) NULL, disc INT NOT NULL DEFAULT 0);
@@ -89,9 +93,16 @@ export async function createPaidPayment(input: {
                          WHERE e.class_id = cl.class_id AND e.member_id = @m AND e.status <> N'수강 취소') THEN N'applied'
             WHEN EXISTS (SELECT 1 FROM dbo.payment_items pi JOIN dbo.payments p ON p.payment_id = pi.payment_id
                          WHERE p.member_id = @m AND pi.class_id = cl.class_id AND pi.status IN (N'입금 대기', N'결제 완료')) THEN N'applied'
+            -- 같은 과목(다른 학기 · 다른 반 포함)을 수강 취소 말고 수강한 적이 있거나, 같은 과목 두 반을 한 번에 결제 (옛 pay_run std_mas_cnt <> 0
+            -- 「이미 신청된 과목이 포함되었습니다. 장바구니에서 삭제 후 다시 시도해 주세요.」)
+            WHEN EXISTS (SELECT 1 FROM dbo.enrollments e JOIN dbo.classes x ON x.class_id = e.class_id
+                         WHERE e.member_id = @m AND x.course_id = cl.course_id AND e.status <> N'수강 취소')
+              OR EXISTS (SELECT 1 FROM @want w2 JOIN dbo.classes x ON x.class_id = w2.id
+                         WHERE x.course_id = cl.course_id AND w2.id <> cl.class_id) THEN N'applied'
             WHEN cl.status = N'마감'
               OR (cl.capacity IS NOT NULL AND (SELECT COUNT(*) FROM dbo.enrollments e WITH (UPDLOCK, HOLDLOCK)
                                                WHERE e.class_id = cl.class_id AND e.status <> N'수강 취소') >= cl.capacity) THEN N'closed'
+            WHEN EXISTS (SELECT 1 FROM @unread u WHERE u.id = cl.class_id) THEN N'syllabus'
             ELSE NULL
           END
         FROM dbo.classes cl WITH (UPDLOCK, HOLDLOCK)

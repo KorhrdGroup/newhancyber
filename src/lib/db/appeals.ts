@@ -243,3 +243,50 @@ export async function createEtcAppeal(memberId: number, classId: number, kind: E
       SELECT @result AS result;`);
   return r.recordset[0].result;
 }
+
+// ── 학습자 이의신청 지우기 · 고치기 (옛 user/stdMng/appealDel.asp · bbsAppealDel · bbsAppealEditRun) ──
+// 옛 appealView.asp · bbsAppealView.asp 처럼 「신청」(처리 전)일 때만. 지우기는 숨김(is_deleted = 1, 교강사 · 관리자 화면에서도 빠진다).
+// 고치기는 기타 이의신청의 내용만(옛것도 기타만 수정 버튼). 정답 처리한 적이 있는 신청(answer_fixed)은 손대지 않는다.
+
+export type MyAppealChange = "ok" | "notFound" | "locked";
+
+const MY_OPEN_APPEAL = `
+    SET XACT_ABORT ON;
+    BEGIN TRAN;
+    DECLARE @st NVARCHAR(5), @fixed BIT, @kind NVARCHAR(10);
+    SELECT @st = ap.status, @fixed = ap.answer_fixed, @kind = ap.kind
+    FROM dbo.appeals ap WITH (UPDLOCK, HOLDLOCK)
+    JOIN dbo.enrollments e ON e.enrollment_id = ap.enrollment_id
+    WHERE ap.appeal_id = @id AND e.member_id = @m AND ap.is_deleted = 0;
+    IF @st IS NULL
+    BEGIN ROLLBACK; SELECT N'notFound' AS result; RETURN; END
+    IF @st <> N'신청' OR @fixed = 1
+    BEGIN ROLLBACK; SELECT N'locked' AS result; RETURN; END`;
+
+export async function deleteMyAppeal(memberId: number, appealId: number): Promise<MyAppealChange> {
+  const pool = await getPool();
+  const r = await pool.request().input("m", sql.Int, memberId).input("id", sql.Int, appealId).query<{ result: MyAppealChange }>(`
+    ${MY_OPEN_APPEAL}
+    UPDATE dbo.appeals SET is_deleted = 1 WHERE appeal_id = @id;
+    COMMIT;
+    SELECT N'ok' AS result;`);
+  return r.recordset[0]?.result ?? "notFound";
+}
+
+/** 기타 이의신청 내용 고치기 — 시험 문항 이의신청(중간 · 기말 · 퀴즈)은 고치지 않는다(옛것도 삭제만) */
+export async function updateMyEtcAppeal(memberId: number, appealId: number, content: string): Promise<MyAppealChange> {
+  const pool = await getPool();
+  const r = await pool
+    .request()
+    .input("m", sql.Int, memberId)
+    .input("id", sql.Int, appealId)
+    .input("content", sql.NVarChar(sql.MAX), content)
+    .query<{ result: MyAppealChange }>(`
+    ${MY_OPEN_APPEAL}
+    IF @kind NOT IN (${kindList(ETC_APPEAL_KINDS)})
+    BEGIN ROLLBACK; SELECT N'locked' AS result; RETURN; END
+    UPDATE dbo.appeals SET content = @content WHERE appeal_id = @id;
+    COMMIT;
+    SELECT N'ok' AS result;`);
+  return r.recordset[0]?.result ?? "notFound";
+}

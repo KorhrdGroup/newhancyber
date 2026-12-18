@@ -196,6 +196,8 @@ export interface MemberRefundRow {
   status: string;
   /** 반려 사유 (반려일 때만) */
   rejectReason: string | null;
+  /** 학습자 · 관리자 — 학습자가 「환불 접수」 상태에서만 스스로 취소할 수 있다 */
+  requestedBy: string;
 }
 
 /** 그 회원의 환불 (학습자 신청 · 관리자 직접 환불 모두) — 최근 신청 순. 마이페이지 환불 내역이 쓴다 */
@@ -205,7 +207,7 @@ export async function listMemberRefunds(memberId: number): Promise<MemberRefundR
     SELECT r.refund_id AS refundId, r.payment_id AS paymentId, p.title,
       REPLACE(CONVERT(CHAR(10), DATEADD(HOUR, 9, r.requested_at), 23), '-', '.') AS requestedAt,
       REPLACE(CONVERT(CHAR(10), DATEADD(HOUR, 9, r.completed_at), 23), '-', '.') AS completedAt,
-      r.amount, r.status, CASE WHEN r.status = N'환불 반려' THEN r.reject_reason END AS rejectReason,
+      r.amount, r.status, CASE WHEN r.status = N'환불 반려' THEN r.reject_reason END AS rejectReason, r.requested_by AS requestedBy,
       (SELECT TOP 1 co.name FROM dbo.payment_items i JOIN dbo.classes cl ON cl.class_id = i.class_id
          JOIN dbo.courses co ON co.course_id = cl.course_id WHERE i.payment_id = p.payment_id AND i.changed_to_item_id IS NULL ORDER BY i.payment_item_id) AS firstName,
       (SELECT COUNT(*) FROM dbo.payment_items i WHERE i.payment_id = p.payment_id AND i.changed_to_item_id IS NULL) AS itemCount
@@ -216,4 +218,56 @@ export async function listMemberRefunds(memberId: number): Promise<MemberRefundR
     ...row,
     title: title?.trim() || (firstName ? `${firstName}${itemCount > 1 ? ` 외 ${itemCount - 1}과목` : ""}` : "(과목 없음)"),
   }));
+}
+
+/**
+ * 환불 취소 (옛 user/stdMng/refundDel.asp — 환불 내역 상세 「환불 취소」, 「환불 접수」일 때만 버튼).
+ * 학습자가 낸 「환불 접수」 신청만, 그 회원 결제만. 옛것은 REFUND.is_del 로 숨겼는데 새 refunds 표에는 숨김 칸이 없어
+ * 그 신청(refund_items · refunds 줄)을 지운다. 결제 상태는 LMS RECOMPUTE_PAYMENT_SQL 과 같은 순서로 다시 정한다
+ * (옛것처럼 무조건 「결제 완료」가 아니라 — 다른 환불 · 입금 대기 · 부분 환불이 남아 있으면 그 상태).
+ * 잠금 순서는 LMS 와 같다: payments → refunds.
+ */
+export async function cancelMyRefund(memberId: number, refundId: number): Promise<"ok" | "notFound" | "notCancelable"> {
+  const pool = await getPool();
+  const r = await pool.request().input("m", sql.Int, memberId).input("rid", sql.Int, refundId).query<{ result: string }>(`
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    DECLARE @pid INT = (SELECT r.payment_id FROM dbo.refunds r JOIN dbo.payments p ON p.payment_id = r.payment_id
+                        WHERE r.refund_id = @rid AND p.member_id = @m);
+    IF @pid IS NULL
+    BEGIN ROLLBACK TRANSACTION; SELECT N'notFound' AS result; RETURN; END
+    -- 결제를 먼저 잠그고(LMS 와 같은 순서) 그 신청이 아직 학습자 「환불 접수」인지 잠가서 다시 본다
+    IF NOT EXISTS (SELECT 1 FROM dbo.payments WITH (UPDLOCK, HOLDLOCK) WHERE payment_id = @pid AND member_id = @m)
+    BEGIN ROLLBACK TRANSACTION; SELECT N'notFound' AS result; RETURN; END
+    IF NOT EXISTS (SELECT 1 FROM dbo.refunds WITH (UPDLOCK, HOLDLOCK)
+                   WHERE refund_id = @rid AND payment_id = @pid AND status = N'환불 접수' AND requested_by = N'학습자')
+    BEGIN ROLLBACK TRANSACTION; SELECT N'notCancelable' AS result; RETURN; END
+
+    DELETE FROM dbo.refund_items WHERE refund_id = @rid;
+    DELETE FROM dbo.refunds WHERE refund_id = @rid;
+
+    UPDATE p SET
+      status = CASE
+        WHEN EXISTS (SELECT 1 FROM dbo.refunds r WHERE r.payment_id = p.payment_id AND r.status = N'환불 진행 중') THEN N'환불 진행 중'
+        WHEN EXISTS (SELECT 1 FROM dbo.refunds r WHERE r.payment_id = p.payment_id AND r.status = N'환불 접수') THEN N'환불 접수'
+        WHEN x.waiting > 0 THEN N'입금 대기'
+        WHEN x.cancelled = x.total THEN N'결제 취소'
+        WHEN x.refunded > 0 AND x.refunded + x.cancelled = x.total THEN N'환불 완료'
+        WHEN x.refunded > 0 THEN N'부분 환불'
+        ELSE N'결제 완료' END,
+      updated_at = SYSDATETIME()
+    FROM dbo.payments p
+    CROSS APPLY (
+      SELECT COUNT(*) AS total,
+        SUM(CASE WHEN i.status = N'입금 대기' THEN 1 ELSE 0 END) AS waiting,
+        SUM(CASE WHEN i.status = N'결제 취소' THEN 1 ELSE 0 END) AS cancelled,
+        SUM(CASE WHEN i.status = N'환불 완료' THEN 1 ELSE 0 END) AS refunded
+      FROM dbo.payment_items i WHERE i.payment_id = p.payment_id
+    ) x
+    WHERE p.payment_id = @pid AND x.total > 0;
+
+    COMMIT TRANSACTION;
+    SELECT N'ok' AS result;`);
+  const v = r.recordset[0]?.result;
+  return v === "ok" ? "ok" : v === "notCancelable" ? "notCancelable" : "notFound";
 }

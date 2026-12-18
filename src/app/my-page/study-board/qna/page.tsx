@@ -4,6 +4,7 @@ import PageTabs from "@/components/common/PageTabs";
 import InquiryList, { type Inquiry } from "@/components/learning-support/extra/InquiryList";
 import { kstDate } from "@/components/learning-support/DbBoard";
 import { toReplies } from "@/components/learning-support/extra/MemberInquiries";
+import ListFilter, { paramOf } from "@/components/my-page/a/ListFilter";
 import MyPageShell from "@/components/my-page/MyPageShell";
 import { isDbConfigured } from "@/lib/db/client";
 import { listMyReplies, type MyReply } from "@/lib/db/myQuestions";
@@ -40,13 +41,16 @@ const toItems = (rows: QnaRow[], replies: Map<number, MyReply[]>): Inquiry[] =>
  * U28 학습 게시판 — 학습 Q&A. 옛 /stdMng/stdQuestionList 처럼 내가 수강 과목 교강사에게 남긴 질문과 답변만 (src/lib/db/studyQna.ts).
  * 답은 교강사 사이트 「학습 Q&A」 · 관리자 「학습 게시판 관리」가 단다. 목록은 1:1 문의와 같은 펼침 목록.
  */
-export default async function StudyBoardQnaPage() {
+export default async function StudyBoardQnaPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const sp = await searchParams;
+  const search = { title: paramOf(sp.tit), content: paramOf(sp.content) };
+  const searching = search.title !== "" || search.content !== "";
   const member = isDbConfigured() ? await loadCurrentMember() : "failed";
   let rows: QnaRow[] | null = null;
   let replies = new Map<number, MyReply[]>();
   if (member && member !== "failed") {
     try {
-      [rows, replies] = await Promise.all([listMyQna(member.memberId), listMyReplies(member.memberId, "study_qna")]);
+      [rows, replies] = await Promise.all([listMyQna(member.memberId, search), listMyReplies(member.memberId, "study_qna")]);
     } catch (err) {
       console.error("학습 Q&A 목록 읽기 실패", errorSummary(err));
     }
@@ -56,6 +60,15 @@ export default async function StudyBoardQnaPage() {
   return (
     <MyPageShell title="학습 게시판" desc={DESC}>
       <PageTabs items={myPageBoardTabs} />
+      {rows && (
+        <ListFilter
+          action="/my-page/study-board/qna"
+          fields={[
+            { kind: "text", name: "tit", label: "제목", value: search.title },
+            { kind: "text", name: "content", label: "내용", value: search.content },
+          ]}
+        />
+      )}
       <div className="lx-board-bar">
         {rows ? (
           <p className="lx-board-count">
@@ -81,7 +94,7 @@ export default async function StudyBoardQnaPage() {
       ) : !rows ? (
         <p className="cr-empty">지금은 질문을 불러올 수 없어요. 잠시 뒤 다시 시도해 주세요.</p>
       ) : (
-        <InquiryList items={items} board="study_qna" editBase="/my-page/study-board/qna/write" emptyText="남긴 질문이 없습니다." waitingText="담당 교강사가 확인한 뒤 답해 드려요." />
+        <InquiryList items={items} board="study_qna" editBase="/my-page/study-board/qna/write" emptyText={searching ? "검색 결과가 없습니다." : "남긴 질문이 없습니다."} waitingText="담당 교강사가 확인한 뒤 답해 드려요." />
       )}
     </MyPageShell>
   );

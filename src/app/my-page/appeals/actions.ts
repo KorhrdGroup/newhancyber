@@ -2,7 +2,7 @@
 
 import { APPEAL_CONTENT_MAX, APPEAL_TITLE_MAX, ETC_APPEAL_KINDS, examAppealContent, type EtcAppealKind } from "@/lib/appealRules";
 import { isDbConfigured } from "@/lib/db/client";
-import { createEtcAppeal, createExamAppeal } from "@/lib/db/appeals";
+import { createEtcAppeal, createExamAppeal, deleteMyAppeal, updateMyEtcAppeal } from "@/lib/db/appeals";
 import { getCurrentMember } from "@/lib/memberAuth";
 
 export interface AppealActionResult {
@@ -63,6 +63,45 @@ export async function applyAppeal(formData: FormData): Promise<AppealActionResul
   } catch (err) {
     const e = err as { name?: string; code?: string; number?: number };
     console.error("[appeal] apply failed", [e?.name, e?.code, e?.number].filter(Boolean).join(" "));
+    return { ok: false, message: FAILED };
+  }
+}
+
+const CHANGE_TEXT = {
+  notFound: "이의신청을 찾을 수 없어요.",
+  locked: "담당자가 이미 처리한 신청이라 고치거나 지울 수 없어요. 화면을 새로 고쳐 확인해 주세요.",
+} as const;
+
+/** 이의신청 지우기 (옛 appealDel · bbsAppealDel) — 자기 신청 · 「신청」 상태만, 숨김 삭제 */
+export async function deleteAppeal(appealId: number): Promise<AppealActionResult> {
+  if (!isDbConfigured() || !Number.isSafeInteger(appealId) || appealId <= 0 || appealId > 2147483647) return { ok: false, message: CHANGE_TEXT.notFound };
+  try {
+    const member = await getCurrentMember();
+    if (!member) return { ok: false, needLogin: true, message: "로그인이 필요해요." };
+    const r = await deleteMyAppeal(member.memberId, appealId);
+    return r === "ok" ? { ok: true, message: "이의신청을 지웠어요." } : { ok: false, message: CHANGE_TEXT[r] };
+  } catch (err) {
+    const e = err as { name?: string; code?: string; number?: number };
+    console.error("[appeal] delete failed", [e?.name, e?.code, e?.number].filter(Boolean).join(" "));
+    return { ok: false, message: FAILED };
+  }
+}
+
+/** 기타 이의신청 내용 고치기 (옛 bbsAppealEditRun) — FormData: appealId, content */
+export async function updateEtcAppeal(formData: FormData): Promise<AppealActionResult> {
+  const appealId = positiveInt(formData.get("appealId"));
+  if (!isDbConfigured() || !appealId || appealId > 2147483647) return { ok: false, message: CHANGE_TEXT.notFound };
+  const content = clean(formData.get("content"));
+  if (!content) return { ok: false, field: "content", message: "내용을 적어 주세요." };
+  if (content.length > APPEAL_CONTENT_MAX) return { ok: false, field: "content", message: `내용은 ${APPEAL_CONTENT_MAX}자까지 적을 수 있어요.` };
+  try {
+    const member = await getCurrentMember();
+    if (!member) return { ok: false, needLogin: true, message: "로그인이 필요해요." };
+    const r = await updateMyEtcAppeal(member.memberId, appealId, content);
+    return r === "ok" ? { ok: true, message: "이의신청을 고쳤어요." } : { ok: false, message: CHANGE_TEXT[r] };
+  } catch (err) {
+    const e = err as { name?: string; code?: string; number?: number };
+    console.error("[appeal] update failed", [e?.name, e?.code, e?.number].filter(Boolean).join(" "));
     return { ok: false, message: FAILED };
   }
 }

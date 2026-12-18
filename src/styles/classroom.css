@@ -776,3 +776,17 @@ a.ds-tab-box { display: inline-flex; align-items: center; justify-content: cente
 
 /* 서류 창 — 양식 · 샘플 받기 */
 .pd-forms { display: flex; flex-wrap: wrap; gap: var(--space-12); }
+
+/* 나의 강의실 목록 — 학기 탭 · 검색 (옛 stdList.asp · stdFinList.asp 의 차수 탭 · 검색 줄) */
+.cr-list-tools { display: flex; flex-direction: column; gap: var(--space-12); margin-top: var(--space-24); }
+.ds2 .ds-tabs-box--segment.cr-term-tabs { flex-wrap: wrap; align-self: flex-start; max-width: 100%; }
+.cr-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.cr-filter .ds-input[type="search"] { flex: 1 1 200px; width: auto; min-width: 0; }
+.cr-filter .ds-select { flex: 0 0 140px; width: auto; }
+.cr-filter .ds-input[type="date"] { flex: 0 0 152px; width: auto; }
+.cr-filter-sep { color: var(--color-text-secondary); }
+.cr-filter .ds-btn { flex: none; }
+@media (max-width: 480px) {
+  .cr-filter .ds-select,
+  .cr-filter .ds-input[type="date"] { flex: 1 1 0; }
+}

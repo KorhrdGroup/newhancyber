@@ -14,7 +14,7 @@ export const metadata: Metadata = { title: "수강후기 쓰기" };
 const NOTE = "쓴 후기는 수강신청 > 수강후기에 올라갑니다. 욕설이나 광고가 있으면 지워질 수 있습니다.";
 
 /**
- * 수강후기 쓰기 — courseId = 나의 강의실 「종료된 과목」의 차수 번호(class_id). DB: 그 회원의 수료 · 미수료 수강만, 한 과목 한 편.
+ * 수강후기 쓰기 — courseId = 나의 강의실 「종료된 과목」의 차수 번호(class_id). DB: 그 회원의 수강(수강 취소 빼고 — 옛 bbsIn.asp), 한 과목 한 편.
  * DB 설정이 없으면 샘플(classroomData).
  */
 export default async function ReviewWritePopup({ params }: { params: Promise<{ courseId: string }> }) {
@@ -64,7 +64,7 @@ export default async function ReviewWritePopup({ params }: { params: Promise<{ c
   if (!target) {
     return (
       <PopupShell title="수강후기 쓰기">
-        <p className="pp-text">수강을 마친 과목에만 후기를 쓸 수 있어요.</p>
+        <p className="pp-text">수강한 과목에만 후기를 쓸 수 있어요.</p>
       </PopupShell>
     );
   }

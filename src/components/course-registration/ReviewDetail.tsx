@@ -5,7 +5,11 @@ import MobilePageBanner from "@/components/layout/MobilePageBanner";
 import { kstDate } from "@/components/learning-support/DbBoard";
 import { DbPostUnavailable } from "@/components/learning-support/DbPostView";
 import PostView from "@/components/learning-support/PostView";
-import { boardFileHref, boardThumbHref, loadBoardPost, writerLabel } from "@/lib/publicBoards";
+import { deleteBoardReview } from "@/app/course-registration/reviews/actions";
+import PopupButton from "@/components/my-classroom/PopupButton";
+import ConfirmButton from "@/components/my-page/a/ConfirmButton";
+import { isMyReview } from "@/lib/db/reviews";
+import { boardFileHref, boardThumbHref, errorSummary, loadBoardPost, loadCurrentMember, writerLabel } from "@/lib/publicBoards";
 import { starText } from "@/lib/reviewRules";
 // 글 상세 틀(PostView)·모바일 파란 제목 띠 스타일은 학습지원 CSS 에 있어서 같이 불러온다
 import "@/styles/learning-support.css";
@@ -20,6 +24,19 @@ import "@/styles/learning-extra.css";
 export default async function ReviewDetail({ id, best = false }: { id: string; best?: boolean }) {
   const post = await loadBoardPost(best ? "scholarship_review" : "review", id);
   if (post === "missing") notFound();
+
+  // 옛 user/bbs/bbsView.asp — 쓴 사람에게만 「수정 · 삭제」 (수강 후기만, 장학후기는 관리자가 쓴다)
+  let mine = false;
+  if (!best && post !== "failed" && post.authorType === "member") {
+    const member = await loadCurrentMember();
+    if (member && member !== "failed") {
+      try {
+        mine = await isMyReview(member.memberId, post.postId);
+      } catch (err) {
+        console.error("수강후기 — 쓴 사람 확인 실패", errorSummary(err));
+      }
+    }
+  }
 
   return (
     <>
@@ -60,6 +77,12 @@ export default async function ReviewDetail({ id, best = false }: { id: string; b
           >
             {best && <BestReviewBanner title={post.title} photoSrc={post.thumbFileId ? boardThumbHref(post.thumbFileId) : undefined} />}
             <div className="lx-article-text">{post.content ?? ""}</div>
+            {mine && (
+              <div className="lx-actions">
+                <ConfirmButton label="삭제" question="이 후기를 지울까요?" action={deleteBoardReview} id={post.postId} doneHref={REVIEWS_HREF} />{" "}
+                <PopupButton href={`/popup/review/edit/${post.postId}`}>수정</PopupButton>
+              </div>
+            )}
           </PostView>
         )}
       </main>

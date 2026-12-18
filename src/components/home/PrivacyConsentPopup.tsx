@@ -9,13 +9,15 @@ const noopSubscribe = () => () => {};
 interface PrivacyConsentPopupProps {
   isOpen: boolean;
   onClose: () => void;
+  /** marketing — 「마케팅 수신 정보」 (옛 main.asp 상담 폼의 두 번째 동의, 회원가입 마케팅 약관과 같은 내용) */
+  kind?: "privacy" | "marketing";
 }
 
 /**
  * 간편상담 폼의 개인정보 수집·이용 동의 안내 팝업.
  * 원본처럼 body 바로 아래에 그려서 폼 영역의 레이아웃 영향을 받지 않게 한다.
  */
-export default function PrivacyConsentPopup({ isOpen, onClose }: PrivacyConsentPopupProps) {
+export default function PrivacyConsentPopup({ isOpen, onClose, kind = "privacy" }: PrivacyConsentPopupProps) {
   const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
   useBodyScrollLock(isOpen);
 
@@ -26,7 +28,7 @@ export default function PrivacyConsentPopup({ isOpen, onClose }: PrivacyConsentP
       <div className="privacy-consent-popup-overlay" onClick={onClose}></div>
       <div className="privacy-consent-popup-content">
         <div className="privacy-consent-popup-header">
-          <h3 className="privacy-consent-popup-title">개인정보 수집 및 이용 동의 안내</h3>
+          <h3 className="privacy-consent-popup-title">{kind === "marketing" ? "마케팅 수신 정보 안내" : "개인정보 수집 및 이용 동의 안내"}</h3>
           <button type="button" className="privacy-consent-popup-close" onClick={onClose}>
             <img
               src="/resources/images/mobile/mobile-close-btn.png"
@@ -35,6 +37,22 @@ export default function PrivacyConsentPopup({ isOpen, onClose }: PrivacyConsentP
             />
           </button>
         </div>
+        {kind === "marketing" ? (
+          <div className="privacy-consent-popup-body">
+            <p>
+              <strong>1. 수집 및 이용 목적</strong>
+            </p>
+            <p>신규 서비스(제품) 개발 및 특화, 이벤트 등 광고성 정보 전달, 접속 빈도 파악, 회원 서비스 이용 통계</p>
+            <p>
+              <strong>2. 수집 항목</strong>
+            </p>
+            <p>성명, 연락처</p>
+            <p>
+              <strong>3. 보유 및 이용 기간</strong>
+            </p>
+            <p>수집일로부터 1년 또는 동의 철회 시까지</p>
+          </div>
+        ) : (
         <div className="privacy-consent-popup-body">
           <p>
             <strong>1. 개인정보 수집 및 이용 목적</strong>
@@ -64,6 +82,7 @@ export default function PrivacyConsentPopup({ isOpen, onClose }: PrivacyConsentP
             </strong>
           </p>
         </div>
+        )}
         <div className="privacy-consent-popup-footer">
           <button type="button" className="privacy-consent-popup-confirm" onClick={onClose}>
             확인

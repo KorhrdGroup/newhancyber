@@ -4,7 +4,7 @@ import { headers } from "next/headers";
 import type { ExceptionType } from "@/components/my-page/myPageDataA";
 import { absenceProofs, absenceReasons, EXCEPTION_WEEKS } from "@/components/my-page/myPageDataA";
 import { isDbConfigured } from "@/lib/db/client";
-import { createException, listMyExceptionClasses } from "@/lib/db/exceptions";
+import { createException, deleteMyException, deleteMyExceptionFile, listMyExceptionClasses } from "@/lib/db/exceptions";
 import {
   CASE_DOCS,
   CASE_TYPES,
@@ -207,4 +207,38 @@ export async function applyException(formData: FormData): Promise<ExceptionApply
     return fail(NOT_NOW);
   }
   return { ok: true, message: "신청이 접수되었어요. 담당자가 확인한 뒤 「신청 결과」에서 알려 드릴게요." };
+}
+
+/** 신청 지우기 · 첨부 지우기 결과 문장 */
+const CHANGE_TEXT = {
+  notFound: "신청을 찾을 수 없어요.",
+  locked: "담당자가 이미 처리한 신청이라 고치거나 지울 수 없어요. 화면을 새로 고쳐 확인해 주세요.",
+} as const;
+
+/** 신청 지우기 (옛 excDel.asp) — 로그인 회원 자기 신청 · 「신청」 상태만 */
+export async function deleteException(exceptionId: number): Promise<{ ok: boolean; message: string; needLogin?: boolean }> {
+  if (!isDbConfigured() || !Number.isSafeInteger(exceptionId) || exceptionId <= 0 || exceptionId > 2147483647) return { ok: false, message: CHANGE_TEXT.notFound };
+  try {
+    const member = await getCurrentMember();
+    if (!member) return { ok: false, needLogin: true, message: "로그인이 필요해요." };
+    const r = await deleteMyException(member.memberId, exceptionId);
+    return r === "ok" ? { ok: true, message: "신청을 지웠어요." } : { ok: false, message: CHANGE_TEXT[r] };
+  } catch (err) {
+    console.error("예외 신청 삭제 실패", errorSummary(err));
+    return { ok: false, message: NOT_NOW };
+  }
+}
+
+/** 첨부 지우기 (옛 excFileDel.asp) */
+export async function deleteExceptionFile(fileId: number): Promise<{ ok: boolean; message: string; needLogin?: boolean }> {
+  if (!isDbConfigured() || !Number.isSafeInteger(fileId) || fileId <= 0 || fileId > 2147483647) return { ok: false, message: "파일을 찾을 수 없어요." };
+  try {
+    const member = await getCurrentMember();
+    if (!member) return { ok: false, needLogin: true, message: "로그인이 필요해요." };
+    const r = await deleteMyExceptionFile(member.memberId, fileId);
+    return r === "ok" ? { ok: true, message: "증빙 서류를 지웠어요." } : { ok: false, message: r === "notFound" ? "파일을 찾을 수 없어요." : CHANGE_TEXT[r] };
+  } catch (err) {
+    console.error("예외 신청 첨부 삭제 실패", errorSummary(err));
+    return { ok: false, message: NOT_NOW };
+  }
 }

@@ -4,6 +4,7 @@ import PaymentForm from "@/components/course-registration/extra/PaymentForm";
 import MobilePageBanner from "@/components/layout/MobilePageBanner";
 import ResidentNoInput from "@/components/member/ResidentNoInput";
 import { getPaymentData, parseClassIdsParam } from "@/lib/courses";
+import { listSyllabusUnread } from "@/lib/db/cart";
 import { readResidentState } from "@/lib/db/members";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { previewScreens } from "@/lib/previewScreens";
@@ -28,6 +29,8 @@ export default async function CoursePaymentPage({ searchParams }: { searchParams
   }
   // DB 모드에서 고른 과목이 없으면(주소를 직접 열었을 때) 장바구니에서 고르게 한다
   if (data.source === "db" && classIds.length === 0) redirect("/course-registration/cart");
+  // 옛 cart.asp goPay — 장바구니에서 고른 모든 과목의 강의계획서를 열어 봐야 결제로 (DB 071, 결제 버튼도 서버가 다시 본다)
+  if (data.source === "db" && (await syllabusUnread(classIds))) redirect("/course-registration/cart?syllabus=1");
   const resident = data.source === "db" ? await residentNeed() : "ok";
   const needResident = resident !== "ok";
 
@@ -80,4 +83,11 @@ async function residentNeed(): Promise<"ok" | "missing" | "broken"> {
   if (!member) return "ok";
   const state = await readResidentState(member.memberId);
   return state !== null && !state.hasNo ? "missing" : "ok";
+}
+
+/** 고른 차수 가운데 장바구니에서 강의계획서를 열어 보지 않은 것이 있는가 (로그인 전이면 false — 위에서 로그인으로 보냄) */
+async function syllabusUnread(classIds: number[]): Promise<boolean> {
+  const member = await getCurrentMember();
+  if (!member) return false;
+  return (await listSyllabusUnread(member.memberId, classIds)).length > 0;
 }

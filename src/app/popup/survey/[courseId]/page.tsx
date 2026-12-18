@@ -3,6 +3,7 @@ import Link from "next/link";
 import PopupShell from "@/components/my-classroom/PopupShell";
 import CourseSurveyForm from "@/components/my-classroom/popups/CourseSurveyForm";
 import SurveyForm from "@/components/my-classroom/popups/SurveyForm";
+import SurveyAnswers from "@/components/my-classroom/popups/SurveyAnswers";
 import { getCourse, surveyQuestions, surveyScale } from "@/components/my-classroom/classroomData";
 import { getMyCourseSurvey } from "@/lib/classroom";
 import { surveyBlockedReason } from "@/lib/db/surveys";
@@ -28,6 +29,23 @@ export default async function SurveyPopup({
   const s = await getMyCourseSurvey(courseId, `/popup/survey/${courseId}${next ? `?next=${encodeURIComponent(next)}` : ""}`);
 
   if (s) {
+    // 이미 응답했으면 내 응답 보기 (옛 user/stdMng/lectSurvList.asp → survRs.asp: 고른 보기를 표시만, 고칠 수 없음)
+    if (s.respondedAt && s.myAnswers) {
+      return (
+        <PopupShell title="강의 평가" sub={s.courseName} footer={null}>
+          <div className="pp-box">
+            {s.title && <h2 className="pp-box-title">{s.title}</h2>}
+            <p className="pp-note">참여 일시 {s.respondedAt} · 낸 응답은 고칠 수 없어요.</p>
+          </div>
+          <SurveyAnswers questions={s.questions} answers={s.myAnswers} />
+          <div className="pp-actions">
+            <Link href={next ?? `/popup/grade/${s.classId}`} className="ds-btn ds-btn--primary">
+              {next ? (next.startsWith("/popup/exam/") ? "시험으로 돌아가기" : "학습으로 돌아가기") : "성적 보기"}
+            </Link>
+          </div>
+        </PopupShell>
+      );
+    }
     const blocked = surveyBlockedReason(s);
     return (
       <PopupShell title="강의 평가" sub={s.courseName} footer={null}>

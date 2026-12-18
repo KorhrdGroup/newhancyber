@@ -202,3 +202,144 @@ export async function listMemberScholarships(memberId: number): Promise<MemberSc
     ORDER BY s.requested_at DESC, s.scholarship_id DESC`);
   return r.recordset;
 }
+
+// ── 학습자 장학 신청 고치기 · 지우기 (옛 user/stdMng/scholarshipEdit · scholarshipDel · scholarshipFileDel) ──
+// 옛 scholarshipView.asp 처럼 「신청 중 · 확인 중」(072001 · 072002)일 때만. 서버가 본인 · 상태를 잠가서 다시 본다.
+// 잠금 순서는 LMS 와 같다: payments → scholarships.
+
+const EDITABLE = `N'신청 중', N'확인 중'`;
+
+export interface MyScholarshipEdit {
+  scholarshipId: number;
+  paymentId: number;
+  type: string;
+  etcReason: string | null;
+  status: string;
+  /** 지우지 않은 증빙 파일 (DB 059 deleted_at 이 있으면 숨김 삭제한 것) */
+  files: { fileId: number; fileName: string; fileSize: number }[];
+}
+
+/** 고치기 화면 — 그 회원의 장학 신청만 (아니면 null) */
+export async function readMyScholarship(memberId: number, scholarshipId: number): Promise<MyScholarshipEdit | null> {
+  const pool = await getPool();
+  const req = () => pool.request().input("m", sql.Int, memberId).input("s", sql.Int, scholarshipId);
+  const head = await req().query<Omit<MyScholarshipEdit, "files">>(`
+    SELECT s.scholarship_id AS scholarshipId, s.payment_id AS paymentId, s.scholarship_type AS type, s.etc_reason AS etcReason, s.status
+    FROM dbo.scholarships s WHERE s.scholarship_id = @s AND s.member_id = @m`);
+  const h = head.recordset[0];
+  if (!h) return null;
+  const files = await req().query<{ fileId: number; fileName: string; fileSize: number }>(`
+    SELECT f.file_id AS fileId, f.file_name AS fileName, f.file_size AS fileSize
+    FROM dbo.scholarship_files f JOIN dbo.scholarships s ON s.scholarship_id = f.scholarship_id
+    WHERE f.scholarship_id = @s AND s.member_id = @m AND f.deleted_at IS NULL ORDER BY f.file_id`);
+  return { ...h, files: files.recordset };
+}
+
+/** 내 장학 증빙 파일 받기 — 그 회원 것 · 지우지 않은 것만 */
+export async function readMyScholarshipFile(memberId: number, fileId: number): Promise<{ fileName: string; data: Buffer } | null> {
+  const pool = await getPool();
+  const r = await pool.request().input("m", sql.Int, memberId).input("f", sql.Int, fileId).query<{ fileName: string; data: Buffer }>(`
+    SELECT f.file_name AS fileName, f.data FROM dbo.scholarship_files f
+    JOIN dbo.scholarships s ON s.scholarship_id = f.scholarship_id
+    WHERE f.file_id = @f AND s.member_id = @m AND f.deleted_at IS NULL`);
+  return r.recordset[0] ?? null;
+}
+
+export type MyScholarshipChange = "ok" | "notFound" | "locked" | "tooMany" | "lastFile";
+
+/** 잠그고 본인 · 고칠 수 있는 상태인지 보는 머리 (결제 → 장학 순서) — @pid 를 채운다 */
+const LOCK_HEAD = `
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    DECLARE @pid INT = (SELECT payment_id FROM dbo.scholarships WHERE scholarship_id = @s AND member_id = @m);
+    IF @pid IS NULL
+    BEGIN ROLLBACK TRANSACTION; SELECT N'notFound' AS result; RETURN; END
+    IF NOT EXISTS (SELECT 1 FROM dbo.payments WITH (UPDLOCK, HOLDLOCK) WHERE payment_id = @pid AND member_id = @m)
+    BEGIN ROLLBACK TRANSACTION; SELECT N'notFound' AS result; RETURN; END
+    IF NOT EXISTS (SELECT 1 FROM dbo.scholarships WITH (UPDLOCK, HOLDLOCK)
+                   WHERE scholarship_id = @s AND member_id = @m AND status IN (${EDITABLE}))
+    BEGIN ROLLBACK TRANSACTION; SELECT N'locked' AS result; RETURN; END`;
+
+/**
+ * 장학 신청 지우기 (옛 scholarshipDel.asp — PAY_SCHOLARSHIP.is_del). 새 scholarships 표에는 숨김 칸이 없어
+ * 그 신청의 증빙 · 과목 줄 · 신청 줄을 지운다. 금액은 승인 전이라 바뀐 것이 없다.
+ */
+export async function deleteMyScholarship(memberId: number, scholarshipId: number): Promise<MyScholarshipChange> {
+  const pool = await getPool();
+  const r = await pool.request().input("m", sql.Int, memberId).input("s", sql.Int, scholarshipId).query<{ result: MyScholarshipChange }>(`
+    ${LOCK_HEAD}
+    DELETE FROM dbo.scholarship_files WHERE scholarship_id = @s;
+    DELETE FROM dbo.scholarship_items WHERE scholarship_id = @s;
+    DELETE FROM dbo.scholarships WHERE scholarship_id = @s;
+    COMMIT TRANSACTION;
+    SELECT N'ok' AS result;`);
+  return r.recordset[0]?.result ?? "notFound";
+}
+
+/**
+ * 장학 신청 고치기 (옛 scholarshipEditRun.asp — 장학 구분 · 기타 사유 · 증빙 파일 바꾸기).
+ * 새 파일은 더한다 — 지우지 않은 파일이 모두 합쳐 maxFiles 개를 넘으면 tooMany.
+ */
+export async function updateMyScholarship(input: {
+  memberId: number;
+  scholarshipId: number;
+  type: string;
+  etcReason: string | null;
+  files: { fileName: string; contentType: string; data: Buffer }[];
+  maxFiles: number;
+}): Promise<MyScholarshipChange> {
+  const pool = await getPool();
+  const req = pool
+    .request()
+    .input("m", sql.Int, input.memberId)
+    .input("s", sql.Int, input.scholarshipId)
+    .input("type", sql.NVarChar(20), input.type)
+    .input("etc", sql.NVarChar(500), input.etcReason)
+    .input("add", sql.Int, input.files.length)
+    .input("max", sql.Int, input.maxFiles);
+  const fileSql = input.files
+    .map((f, i) => {
+      req
+        .input(`fn${i}`, sql.NVarChar(200), f.fileName)
+        .input(`ft${i}`, sql.NVarChar(100), f.contentType)
+        .input(`fs${i}`, sql.Int, f.data.length)
+        .input(`fd${i}`, sql.VarBinary(sql.MAX), f.data);
+      return `INSERT INTO dbo.scholarship_files (scholarship_id, file_name, content_type, file_size, data, created_at)
+              VALUES (@s, @fn${i}, @ft${i}, @fs${i}, @fd${i}, SYSDATETIME());`;
+    })
+    .join("\n");
+  const r = await req.query<{ result: MyScholarshipChange }>(`
+    ${LOCK_HEAD}
+    DECLARE @live INT = (SELECT COUNT(*) FROM dbo.scholarship_files WITH (UPDLOCK, HOLDLOCK) WHERE scholarship_id = @s AND deleted_at IS NULL);
+    IF @live + @add > @max
+    BEGIN ROLLBACK TRANSACTION; SELECT N'tooMany' AS result; RETURN; END
+    IF @live + @add = 0
+    BEGIN ROLLBACK TRANSACTION; SELECT N'lastFile' AS result; RETURN; END
+    UPDATE dbo.scholarships SET scholarship_type = @type, etc_reason = @etc, updated_at = SYSDATETIME() WHERE scholarship_id = @s;
+    ${fileSql}
+    COMMIT TRANSACTION;
+    SELECT N'ok' AS result;`);
+  return r.recordset[0]?.result ?? "notFound";
+}
+
+/**
+ * 증빙 파일 지우기 (옛 scholarshipFileDel.asp) — DB 059 숨김 삭제(deleted_at, 지운 관리자 칸은 비움 = 학습자가 지움).
+ * 증빙은 하나는 남아야 한다(신청 때 필수) — 마지막 파일이면 lastFile (새 파일을 먼저 올린 뒤 지우게).
+ */
+export async function deleteMyScholarshipFile(memberId: number, fileId: number): Promise<MyScholarshipChange> {
+  const pool = await getPool();
+  const r = await pool.request().input("m", sql.Int, memberId).input("f", sql.Int, fileId).query<{ result: MyScholarshipChange }>(`
+    DECLARE @s INT = (SELECT f.scholarship_id FROM dbo.scholarship_files f JOIN dbo.scholarships x ON x.scholarship_id = f.scholarship_id
+                      WHERE f.file_id = @f AND x.member_id = @m);
+    IF @s IS NULL
+    BEGIN SELECT N'notFound' AS result; RETURN; END
+    ${LOCK_HEAD}
+    IF NOT EXISTS (SELECT 1 FROM dbo.scholarship_files WITH (UPDLOCK, HOLDLOCK) WHERE file_id = @f AND scholarship_id = @s AND deleted_at IS NULL)
+    BEGIN ROLLBACK TRANSACTION; SELECT N'notFound' AS result; RETURN; END
+    IF (SELECT COUNT(*) FROM dbo.scholarship_files WITH (UPDLOCK, HOLDLOCK) WHERE scholarship_id = @s AND deleted_at IS NULL) <= 1
+    BEGIN ROLLBACK TRANSACTION; SELECT N'lastFile' AS result; RETURN; END
+    UPDATE dbo.scholarship_files SET deleted_at = SYSDATETIME() WHERE file_id = @f;
+    COMMIT TRANSACTION;
+    SELECT N'ok' AS result;`);
+  return r.recordset[0]?.result ?? "notFound";
+}

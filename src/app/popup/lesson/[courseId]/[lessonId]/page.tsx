@@ -12,6 +12,8 @@ import { readLessonPlayer, type PlayerLesson, type PlayerPage } from "@/lib/db/l
 import { mediaOf } from "@/lib/lessonMedia";
 import { getCurrentMember } from "@/lib/memberAuth";
 import PcGateNotice from "@/components/my-classroom/PcGateNotice";
+import RoomGateNotice from "@/components/my-classroom/RoomGateNotice";
+import { roomBlockedFor } from "@/lib/roomGate";
 import { checkPcGate, MOBILE_UA } from "@/lib/pcGate";
 import { callCentersOf, getLayoutSite } from "@/lib/site";
 import { isExamWeek } from "@/lib/weeks";
@@ -76,6 +78,15 @@ export default async function LessonPopup({
       return (
         <PopupShell title="차시 학습" sub={data.courseName}>
           <PcGateNotice gate={gate} />
+        </PopupShell>
+      );
+    }
+    // 강의실 들어가기와 같은 확인 (src/lib/roomGate.ts) — 수강 기간이 끝났으면 복습 기간으로
+    const roomBlocked = await roomBlockedFor(member.memberId, classId, "lesson");
+    if (roomBlocked) {
+      return (
+        <PopupShell title="차시 학습" sub={data.courseName}>
+          <RoomGateNotice message={roomBlocked} courseId={String(classId)} inPopup />
         </PopupShell>
       );
     }

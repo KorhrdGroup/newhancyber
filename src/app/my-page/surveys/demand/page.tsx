@@ -56,6 +56,11 @@ async function DemandList() {
                 <Link href={`${HREF}/${s.surveyId}`} className="ds-btn ds-btn--primary ds-btn--sm">
                   참여하기
                 </Link>
+              ) : s.status === "참여 완료" && s.surveyId > 0 ? (
+                // 옛 survList.asp → survRs.asp: 참여한 설문은 내 응답을 보기만
+                <Link href={`${HREF}/${s.surveyId}`} className="ds-btn ds-btn--secondary ds-btn--sm">
+                  내 응답 보기
+                </Link>
               ) : (
                 <button type="button" className="ds-btn ds-btn--sm" disabled>
                   {s.status === "진행 중" ? "참여하기" : s.status === "기간 전" ? "기간 전" : s.status}

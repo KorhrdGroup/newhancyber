@@ -16,6 +16,7 @@ import {
   type HeroSlide,
   type NoticePost,
   type NoticeTabKey,
+  type OpenTermItem,
   type RecruitingTerm,
 } from "@/components/home/homeData";
 import PrivacyConsentPopup from "@/components/home/PrivacyConsentPopup";
@@ -237,6 +238,89 @@ function TermStrip({ term }: { term: RecruitingTerm | null }) {
       <Link href="/course-registration/register" className="sh-term-go">
         {closed ? "다음 개강 보기" : "수강신청"} <Chevron />
       </Link>
+    </section>
+  );
+}
+
+/* ---------- 2-0. 수강신청 받는 학기 (옛 main.asp 「main-lect-list」 — 5개까지) ----------
+   개강까지 남은 날 · 개강일 · 학기 · 신청 기간 · 수강신청(그 학기 탭으로). 한 학기뿐이면 위 줄과 같아 숨긴다 */
+
+/** 한국 오늘부터 개강일까지 남은 날 (옛 datediff(day, getdate(), std_sdate)) */
+function daysUntil(ymd: string): number {
+  const today = new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+  return Math.round((Date.parse(`${ymd}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86400000);
+}
+
+function OpenTerms({ terms }: { terms: OpenTermItem[] | undefined }) {
+  const key = (terms ?? []).map((t) => t.studyStart).join(",");
+  // 서버 그림에는 빈칸 — 1분 캐시된 메인에서도 화면을 연 날 기준으로 센다
+  const ddays = useSyncExternalStore(noopSubscribe, () => key, () => "");
+  if (!terms || terms.length < 2) return null;
+  return (
+    <section className="sh-open-terms" aria-label="수강신청 받는 학기">
+      <ul>
+        {terms.map((t) => {
+          const d = ddays ? daysUntil(t.studyStart) : null;
+          return (
+            <li key={t.semesterId}>
+              <p className="sh-open-terms-day">
+                {d !== null && <em>{d > 0 ? `D-${d}` : d === 0 ? "D-day" : "개강"}</em>}
+                <b>{t.openingDate}</b> 개강
+              </p>
+              <p className="sh-open-terms-name">{t.name}</p>
+              <p className="sh-open-terms-period">{t.applyPeriod}</p>
+              <Link href={`/course-registration/register?t=${t.semesterId}`} className="ds-btn ds-btn--primary ds-btn--sm">
+                수강신청
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/* ---------- 장학후기 사진 줄 (옛 main.asp 「sub-banner」 — 썸네일 있는 장학후기 최근 10개) ---------- */
+
+export type ScholarshipSlide = { postId: number; title: string; thumbFileId: number };
+
+function ScholarshipSlides({ slides }: { slides: ScholarshipSlide[] }) {
+  const [swiper, setSwiper] = useState<SwiperType | null>(null);
+  if (slides.length === 0) return null;
+  return (
+    <section className="sh-schol" aria-label="장학 후기">
+      <Swiper
+        className="sh-schol-swiper"
+        modules={[Autoplay]}
+        slidesPerView={1.2}
+        spaceBetween={12}
+        breakpoints={{ 768: { slidesPerView: 2.2, spaceBetween: 16 }, 1280: { slidesPerView: 3, spaceBetween: 20 } }}
+        loop={slides.length > 3}
+        autoplay={{ delay: HERO_DELAY, disableOnInteraction: false, pauseOnMouseEnter: true }}
+        onSwiper={setSwiper}
+      >
+        {slides.map((s) => (
+          <SwiperSlide key={s.postId}>
+            <Link href={`/course-registration/reviews/best/${s.postId}`} className="sh-schol-card">
+              <img src={`/board/thumbs/${s.thumbFileId}`} alt={s.title} loading="lazy" />
+            </Link>
+          </SwiperSlide>
+        ))}
+      </Swiper>
+      {slides.length > 1 && (
+        <>
+          <button type="button" className="sh-schol-arrow is-prev" aria-label="이전 장학 후기" onClick={() => swiper?.slidePrev()}>
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10 3 5 8l5 5" />
+            </svg>
+          </button>
+          <button type="button" className="sh-schol-arrow is-next" aria-label="다음 장학 후기" onClick={() => swiper?.slideNext()}>
+            <svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="m6 3 5 5-5 5" />
+            </svg>
+          </button>
+        </>
+      )}
     </section>
   );
 }
@@ -484,6 +568,7 @@ function Notices({ boardPosts }: { boardPosts: MainBoardPosts }) {
 /** PC(1280 이상)에서는 화면 아래에 떠 있는 바 — 닫고 여는 건 오른쪽 사이드 메뉴의 '간편상담' 버튼으로도 한다 */
 function Consult({ closed, onClose }: { closed: boolean; onClose: () => void }) {
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [marketingOpen, setMarketingOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   // 알림창(alert) 대신 입력칸 줄 아래 안내 — 앱 안 브라우저는 알림창을 막기도 한다
   const [message, setMessage] = useState<{ text: string; ok: boolean; n: number } | null>(null);
@@ -519,13 +604,23 @@ function Consult({ closed, onClose }: { closed: boolean; onClose: () => void }) 
             </Link>
           </div>
           {/* 폼 밖이라 form 속성으로 폼에 연결 */}
-          <label className="sh-consult-agree">
-            <input type="checkbox" name="privacy" form="sh-consult-form" required />
-            개인정보 수집·이용 동의
-            <button type="button" onClick={() => setPrivacyOpen(true)}>
-              내용보기
-            </button>
-          </label>
+          {/* 옛 main.asp 상담 폼 — 개인정보 처리 동의 + 「마케팅 수신 정보를 확인했습니다」 둘 다 체크해야 신청 */}
+          <div className="sh-consult-agrees">
+            <label className="sh-consult-agree">
+              <input type="checkbox" name="privacy" form="sh-consult-form" required />
+              개인정보 수집·이용 동의
+              <button type="button" onClick={() => setPrivacyOpen(true)}>
+                내용보기
+              </button>
+            </label>
+            <label className="sh-consult-agree">
+              <input type="checkbox" name="marketing" form="sh-consult-form" required />
+              마케팅 수신 정보 확인
+              <button type="button" onClick={() => setMarketingOpen(true)}>
+                내용보기
+              </button>
+            </label>
+          </div>
         </div>
       </div>
       <form method="post" id="sh-consult-form" className="sh-consult-form" onSubmit={handleSubmit}>
@@ -571,6 +666,7 @@ function Consult({ closed, onClose }: { closed: boolean; onClose: () => void }) 
         </svg>
       </button>
       <PrivacyConsentPopup isOpen={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+      <PrivacyConsentPopup kind="marketing" isOpen={marketingOpen} onClose={() => setMarketingOpen(false)} />
     </section>
   );
 }
@@ -661,8 +757,11 @@ export default function SampleHome({
   popups,
   term,
   centers,
+  scholarshipSlides = [],
 }: {
   boardPosts: MainBoardPosts;
+  /** 장학후기 사진 줄 (썸네일 있는 최근 10개) — 비면 줄을 숨긴다 */
+  scholarshipSlides?: ScholarshipSlide[];
   /** 지금 모집 중인 학기 (LMS 학사일정 관리) — null 이면 줄을 숨긴다 */
   term: RecruitingTerm | null;
   /** 관리자 메인 배너 — null 이면 코드 배너 */
@@ -678,12 +777,14 @@ export default function SampleHome({
       <div className="sh-wrap">
         <SampleHero slides={bannerSlides(banners)} />
         <TermStrip term={term} />
+        <OpenTerms terms={term?.openTerms} />
         {/* 실습 신청 · 결제는 자주 찾는 길이라 넘김 없이 개강 줄 바로 아래 */}
         <QuickActions />
         <Bento centers={centers} />
         <Notices boardPosts={boardPosts} />
         {/* 수강 혜택 · 학점은행제는 공지 아래 줄로 */}
         <InfoBar />
+        <ScholarshipSlides slides={scholarshipSlides} />
         <Consult closed={consultClosed} onClose={() => setConsultClosed(true)} />
       </div>
       <Essentials />

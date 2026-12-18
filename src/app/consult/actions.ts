@@ -41,6 +41,8 @@ export async function applyConsultation(formData: FormData): Promise<ConsultResu
     return { ok: true, message: DONE };
   }
   if (formData.get("privacy") !== "on") return fail("개인정보 수집·이용에 동의해 주세요.", "privacy");
+  // 옛 main.asp · usr_top.asp 상담 폼 — 「마케팅 수신 정보」 체크도 필수 (옛것도 저장하지 않고 확인만 했다)
+  if (formData.get("marketing") !== "on") return fail("마케팅 수신 정보를 확인하고 체크해 주세요.", "marketing");
 
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return fail("이름을 입력해 주세요.", "name");

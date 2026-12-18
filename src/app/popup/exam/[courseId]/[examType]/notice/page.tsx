@@ -7,6 +7,8 @@ import ExamNoticeStart from "@/components/my-classroom/popups/ExamNoticeStart";
 import { examRules, getAssessments, getCourse } from "@/components/my-classroom/classroomData";
 import { blockedReason, getMyAssessment } from "@/lib/classroom";
 import PcGateNotice from "@/components/my-classroom/PcGateNotice";
+import RoomGateNotice from "@/components/my-classroom/RoomGateNotice";
+import { roomBlockedFor } from "@/lib/roomGate";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate } from "@/lib/pcGate";
 import { readExamClock } from "@/lib/db/assessments";
@@ -51,6 +53,15 @@ export default async function ExamNoticePopup({
       return (
         <PopupShell title={`${la.title}${la.isRetest ? " (추가 시험)" : ""} 유의사항`} sub={la.courseName}>
           <PcGateNotice gate={gate} />
+        </PopupShell>
+      );
+    }
+    // 강의실 들어가기와 같은 확인 (src/lib/roomGate.ts) — 추가 시험은 학기 수강 기간 대신 부여된 응시 기간으로
+    const roomBlocked = member ? await roomBlockedFor(member.memberId, la.classId, "study", { skipPeriod: la.isRetest }) : null;
+    if (roomBlocked) {
+      return (
+        <PopupShell title={`${la.title}${la.isRetest ? " (추가 시험)" : ""} 유의사항`} sub={la.courseName}>
+          <RoomGateNotice message={roomBlocked} courseId={String(la.classId)} inPopup />
         </PopupShell>
       );
     }

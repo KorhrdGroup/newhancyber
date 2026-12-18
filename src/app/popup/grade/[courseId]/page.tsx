@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import PopupShell from "@/components/my-classroom/PopupShell";
+import { ProgressBar } from "@/components/my-classroom/ClassroomUI";
 import { TodoButton } from "@/components/my-classroom/PopupActions";
-import { getAssessments, getCourse, getSyllabus, type Course } from "@/components/my-classroom/classroomData";
+import { assessmentLabels, getAssessments, getCourse, getSyllabus, type Assessment, type Course } from "@/components/my-classroom/classroomData";
 import { getMyGrade } from "@/lib/classroom";
 
 export const metadata: Metadata = { title: "성적 보기" };
@@ -31,6 +32,35 @@ function GradeStats({ grade }: { grade: Grade }) {
   );
 }
 
+/** 진도율 — 내 진도 · 학습자 평균 진도 (옛 gradeResult.asp 「진도율」: prog_rate · avg_prog) */
+function ProgressBox({ mine, avg }: { mine: number; avg: number | null }) {
+  return (
+    <div className="pp-box">
+      <h2 className="pp-box-title">진도율</h2>
+      <table className="ds-table ds-table--info">
+        <tbody>
+          <tr>
+            <th>내 진도</th>
+            <td>
+              <ProgressBar value={mine} />
+            </td>
+          </tr>
+          <tr>
+            <th>학습자 평균 진도</th>
+            <td>{avg === null ? "-" : <ProgressBar value={avg} />}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** 평가 이름 — 회차가 여럿이면 회차를 붙인다 */
+const rowLabel = (a: Assessment) => `${assessmentLabels[a.type]}${a.round > 1 || a.type === "quiz" || a.type === "assignment" ? ` ${a.round}` : ""}`;
+
+/** 받은 점수 칸 — 채점 끝 「n / 만점」, 냈는데 채점 전 「미채점」, 안 냈으면 「-」 (옛 gradeResult.asp) */
+const rowScore = (a: Assessment) => (a.score !== undefined ? `${a.score} / ${a.maxScore}` : a.takenOn ? "미채점" : "-");
+
 /**
  * 성적 보기. DB: 최종 성적은 LMS 성적 확정(수료 · 미수료) 뒤 수강의 점수 칸 · 성적 기준(class_grading) 비율로,
  * 그 전에는 채점이 끝난 평가만. 강의 평가(과목 만족도)를 지금 할 수 있는데 안 했으면 성적 대신 평가로 안내한다.
@@ -46,6 +76,48 @@ export default async function GradePopup({ params }: { params: Promise<{ courseI
     const resultOpen = Boolean(appeal?.appealOpen);
     const resultKind = (t: string) => t === "midterm" || t === "final" || t === "quiz";
     const grade = course.grade;
+    // 옛 gradeResult.asp 「성적」 표 — 구분 · 응시일 · 채점일 · 점수 (미응시 「-」, 채점 전 「미채점」), 채점 끝난 시험 · 퀴즈는 이의신청 기간에 「답안 보기」
+    const rowsTable = (
+      <table className="ds-table">
+        <thead>
+          <tr>
+            <th>구분</th>
+            <th>응시일</th>
+            <th>채점일</th>
+            <th>점수</th>
+          </tr>
+        </thead>
+        <tbody>
+          {db.rows.length === 0 ? (
+            <tr>
+              <td colSpan={4}>등록된 평가가 없어요.</td>
+            </tr>
+          ) : (
+            db.rows.map((a) => (
+              <tr key={a.id}>
+                <td>
+                  {rowLabel(a)}
+                  {a.title !== rowLabel(a) && <span className="pp-note"> {a.title}</span>}
+                </td>
+                <td>{a.takenOn ?? "-"}</td>
+                <td>{a.gradedOn ?? "-"}</td>
+                <td>
+                  {rowScore(a)}
+                  {resultIds.includes(a.id) && (
+                    <>
+                      {" "}
+                      <Link href={`/popup/exam-result/${course.id}/${a.id}`} className="ds-btn ds-btn--ghost ds-btn--sm">
+                        답안 보기
+                      </Link>
+                    </>
+                  )}
+                </td>
+              </tr>
+            ))
+          )}
+        </tbody>
+      </table>
+    );
     if (needSurvey) {
       return (
         <PopupShell title="성적 보기" sub={course.title} footer={null}>
@@ -85,6 +157,7 @@ export default async function GradePopup({ params }: { params: Promise<{ courseI
           ) : null
         }
       >
+        <ProgressBox mine={course.progress} avg={db.avgProgress} />
         {grade ? (
           <>
             <GradeStats grade={grade} />
@@ -112,42 +185,15 @@ export default async function GradePopup({ params }: { params: Promise<{ courseI
                 받은 점수는 반영 비율로 환산한 점수예요 (출석은 진도율 기준 · 출석 {attend.attend}회, 결석 {attend.absent}회). 상대평가가 적용되면 총점이 항목 합과 다를 수 있어요.
               </p>
             </div>
+            <div className="pp-box ds-mt-16">
+              <h2 className="pp-box-title">평가별 점수</h2>
+              {rowsTable}
+            </div>
           </>
         ) : (
           <div className="pp-box">
-            <p className="pp-text">최종 성적은 수강 기간이 끝나고 성적이 확정되면 공개돼요. 지금까지 채점이 끝난 점수만 보여 드려요.</p>
-            <table className="ds-table ds-mt-16">
-              <thead>
-                <tr>
-                  <th>항목</th>
-                  <th>점수</th>
-                </tr>
-              </thead>
-              <tbody>
-                {scored.length === 0 ? (
-                  <tr>
-                    <td colSpan={2}>아직 채점이 끝난 평가가 없어요.</td>
-                  </tr>
-                ) : (
-                  scored.map((a) => (
-                    <tr key={a.id}>
-                      <td>{a.title}</td>
-                      <td>
-                        {a.score} / {a.maxScore}
-                        {resultIds.includes(a.id) && (
-                          <>
-                            {" "}
-                            <Link href={`/popup/exam-result/${course.id}/${a.id}`} className="ds-btn ds-btn--ghost ds-btn--sm">
-                              답안 보기
-                            </Link>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
+            <p className="pp-text">최종 성적은 수강 기간이 끝나고 성적이 확정되면 공개돼요. 평가마다 응시일 · 채점일과 채점이 끝난 점수를 보여 드려요.</p>
+            <div className="ds-mt-16">{rowsTable}</div>
             {appeal && scored.some((a) => resultKind(a.type)) && (
               <p className="pp-note ds-mt-12">
                 {resultOpen

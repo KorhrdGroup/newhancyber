@@ -102,9 +102,12 @@ export async function loadCurrentMember(): Promise<MemberSession | null | "faile
 }
 
 /** 이 회원의 1:1 문의 (자기 글만) */
-export async function loadMemberInquiries(memberId: number): Promise<{ rows: InquiryRow[]; replies: Map<number, MyReply[]>; failed: boolean }> {
+export async function loadMemberInquiries(
+  memberId: number,
+  search: { title?: string; content?: string } = {},
+): Promise<{ rows: InquiryRow[]; replies: Map<number, MyReply[]>; failed: boolean }> {
   try {
-    const [rows, replies] = await Promise.all([listMemberInquiries(memberId), listMyReplies(memberId, "qna")]);
+    const [rows, replies] = await Promise.all([listMemberInquiries(memberId, search), listMyReplies(memberId, "qna")]);
     return { rows, replies, failed: false };
   } catch (err) {
     console.error("1:1 문의 목록 읽기 실패", errorSummary(err));

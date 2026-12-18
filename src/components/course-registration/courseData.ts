@@ -144,6 +144,8 @@ export interface CartItem {
   available: boolean;
   /** 결제할 수 없는 까닭 (「마감」 · 「수강신청 기간 아님」) */
   note: string | null;
+  /** 장바구니에서 강의계획서를 열어 봤는가 (옛 CART.read_std_plan, DB 071) — 모두 봐야 결제로. 없으면(샘플 · 결제하기) 확인 안 함 */
+  syllabusRead?: boolean;
 }
 
 export interface CartData {

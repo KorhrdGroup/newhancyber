@@ -12,7 +12,7 @@ import {
   type RegisterSemester,
 } from "@/components/course-registration/courseData";
 import { currentTerm, type RecruitingTerm } from "@/components/home/homeData";
-import { readCartClassIds } from "./db/cart";
+import { readCartRows } from "./db/cart";
 import { listUsableCoupons } from "./db/coupons";
 import { isDbConfigured } from "./db/client";
 import { getCurrentMember } from "./memberAuth";
@@ -184,14 +184,33 @@ export async function getRecruitingTerm(): Promise<RecruitingTerm | null> {
   const s = open.semesters[0];
   if (!s) return null;
   const open1 = parts(s.studyStart);
+  // 옛 main.asp 처럼 오늘 수강신청을 받는 학기만, 5개까지 (수강신청 화면 학기 탭 순서와 같다)
+  const today = todayKst();
+  const openTerms = open.semesters
+    .filter((x) => x.applyStart <= today)
+    .slice(0, OPEN_TERMS_MAX)
+    .map((x) => {
+      const o = parts(x.studyStart);
+      return {
+        semesterId: x.semesterId,
+        name: x.name,
+        studyStart: x.studyStart,
+        openingDate: `${String(o.m).padStart(2, "0")}월 ${String(o.d).padStart(2, "0")}일`,
+        applyPeriod: `${dotDate(x.applyStart)} ~ ${dotDate(x.applyEnd)}`,
+      };
+    });
   return {
     name: s.name,
     openingDate: `${open1.m}월 ${open1.d}일`,
     applyPeriod: `${dotDate(s.applyStart)} ~ ${dotDate(s.applyEnd)}`,
     studyPeriod: `${dotDate(s.studyStart)} ~ ${dotDate(s.studyEnd)}`,
     applyDeadline: `${s.applyEnd}T23:59:59+09:00`,
+    openTerms,
   };
 }
+
+/** 메인 「수강신청 받는 학기」 줄 최대 개수 (옛 main.asp top 5) */
+const OPEN_TERMS_MAX = 5;
 
 // ── 장바구니 ─────────────────────────────────────────────
 
@@ -234,11 +253,14 @@ export async function getCartData(): Promise<CartData> {
   if (!isDbConfigured()) return sampleCartData();
   const member = await getCurrentMember();
   if (!member) return { source: "db", items: [], needLogin: true };
-  const ids = await readCartClassIds(member.memberId);
-  if (ids.length === 0) return { source: "db", items: [] };
-  const rows = await readCartClasses(ids);
+  const cart = await readCartRows(member.memberId);
+  if (cart.length === 0) return { source: "db", items: [] };
+  const rows = await readCartClasses(cart.map((c) => c.classId));
   const byId = new Map(rows.map((r) => [r.classId, r]));
-  const items = ids.map((id) => byId.get(id)).filter((r): r is CartClassRow => r !== undefined).map(toCartItem);
+  const items = cart.flatMap((c) => {
+    const row = byId.get(c.classId);
+    return row ? [{ ...toCartItem(row), syllabusRead: c.syllabusRead }] : [];
+  });
   return { source: "db", items };
 }
 
