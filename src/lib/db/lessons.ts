@@ -16,7 +16,7 @@ import { SURVEY_FIRST_WEEK, SURVEY_PENDING_SQL } from "./surveys";
  *   - 볼 수 있는 때: 「수강 중」이고 차시가 열렸을 때(수강 시작일 + (주차 − 1) × 7일)
  *   - 기록하는 때(출석 인정 기간, 옛 stdView.asp goStdPop · ajax_set_pro.asp): 그 주차 학습 기간 안에만. 기간이 지나면 안내를 보고
  *     복습으로 들을 수 있지만 진도 · 출석에 넣지 않는다. 듣는 도중에 기간이 끝나면 끝나기 전에 들은 만큼만 센다
- *   - 수료 · 미수료는 복습 기간(classes.review_end)까지 보기만 (기록하지 않음)
+ *   - 수료 · 미수료는 복습 기간(classes.review_start ~ review_end) 안에만 보기만 (기록하지 않음)
  *   - 14주차 차시는 강의 평가를 먼저 (surveys.ts SURVEY_FIRST_WEEK) — 실습 과목은 빼고 (옛 실습 강의실 stdPraView.asp 는 묻지 않음)
  * 모든 조회는 member_id 로 거른다. 시각은 UTC(SYSDATETIME), 한국 날짜는 +9시간.
  */
@@ -121,7 +121,9 @@ export async function readLessonPlayer(memberId: number, classId: number, lesson
     smiJson: string | null;
   }>(`
     SELECT e.enrollment_id AS enrollmentId, e.status AS enrollmentStatus, co.name AS courseName,
-      CAST(CASE WHEN cl.review_end IS NOT NULL AND CAST(cl.review_end AS DATE) >= ${KST_TODAY} THEN 1 ELSE 0 END AS BIT) AS inReview,
+      -- 복습 기간 = review_start ~ review_end (옛 stdFinList.asp re_sdate ~ re_edate — 빈 쪽은 보지 않음, 옛 dateBetweenChk 와 같게)
+      CAST(CASE WHEN (cl.review_start IS NULL OR ${KST_TODAY} >= cl.review_start)
+                AND (cl.review_end IS NULL OR ${KST_TODAY} <= cl.review_end) THEN 1 ELSE 0 END AS BIT) AS inReview,
       CAST(CASE WHEN l.week_no = ${SURVEY_FIRST_WEEK} AND co.is_practice = 0 AND e.status = N'수강 중' AND ${SURVEY_PENDING_SQL("co.survey_id", "e.enrollment_id")} THEN 1 ELSE 0 END AS BIT) AS surveyPending,
       ct.window_width AS windowWidth, cd.time_json AS timeJson, cd.smi_json AS smiJson
     FROM dbo.enrollments e

@@ -89,6 +89,42 @@ export async function readCourseSurvey(memberId: number, classId: number): Promi
   return { ...head, questions: q.recordset.map(({ optionsJson, ...x }) => ({ ...x, options: parseOptions(optionsJson) })) };
 }
 
+/** 내가 낸 답 하나 (보기 번호는 1부터, 글 답은 text) */
+export interface MySurveyAnswer {
+  questionId: number;
+  choices: number[];
+  text: string | null;
+}
+
+/**
+ * 내 응답 보기 (옛 user/stdMng/survRs.asp) — 그 회원이 그 설문에 낸 답만. 과목 만족도는 그 회원의 그 수강(enrollmentId),
+ * 수요 조사는 enrollmentId = null. 회원 번호로 거르므로 남의 응답은 읽지 않는다.
+ */
+export async function readMySurveyAnswers(memberId: number, surveyId: number, enrollmentId: number | null): Promise<MySurveyAnswer[]> {
+  const pool = await getPool();
+  const r = await pool
+    .request()
+    .input("m", sql.Int, memberId)
+    .input("s", sql.Int, surveyId)
+    .input("e", sql.Int, enrollmentId)
+    .query<{ questionId: number; choicesJson: string | null; text: string | null }>(`
+      SELECT a.question_id AS questionId, a.choices_json AS choicesJson, a.text_answer AS text
+      FROM dbo.survey_responses rs
+      JOIN dbo.survey_answers a ON a.response_id = rs.response_id
+      WHERE rs.survey_id = @s AND rs.member_id = @m
+        AND ((@e IS NULL AND rs.enrollment_id IS NULL) OR rs.enrollment_id = @e)`);
+  return r.recordset.map(({ choicesJson, ...x }) => {
+    let choices: number[] = [];
+    try {
+      const v: unknown = JSON.parse(choicesJson ?? "[]");
+      if (Array.isArray(v)) choices = v.filter((n): n is number => Number.isInteger(n));
+    } catch {
+      choices = [];
+    }
+    return { ...x, choices };
+  });
+}
+
 /** 지금 참여할 수 없는 까닭 (참여할 수 있으면 null) */
 export function surveyBlockedReason(s: CourseSurvey): string | null {
   if (s.surveyId === null || !s.isActive) return "이 과목은 강의 평가가 없어요.";

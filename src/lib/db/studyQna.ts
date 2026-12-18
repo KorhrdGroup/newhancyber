@@ -57,9 +57,16 @@ export interface QnaRow {
 }
 
 /** 내가 남긴 학습 Q&A — 지우지 않은 것만, 최근 글부터 */
-export async function listMyQna(memberId: number): Promise<QnaRow[]> {
+/** search — 옛 stdQuestionList.asp 「제목 · 내용」 검색 (둘 다 주면 둘 다 맞는 글) */
+export async function listMyQna(memberId: number, search: { title?: string; content?: string } = {}): Promise<QnaRow[]> {
   const pool = await getPool();
-  const r = await pool.request().input("m", sql.Int, memberId).input("max", sql.Int, QNA_LIST_MAX).query<QnaRow>(`
+  const r = await pool
+    .request()
+    .input("m", sql.Int, memberId)
+    .input("max", sql.Int, QNA_LIST_MAX)
+    .input("qt", sql.NVarChar(100), search.title || null)
+    .input("qc", sql.NVarChar(100), search.content || null)
+    .query<QnaRow>(`
     SELECT TOP (@max) p.post_id AS postId,
       CASE WHEN cl.class_id IS NULL THEN NULL ELSE ${CLASS_LABEL} END AS course,
       p.title, p.content, p.created_at AS createdAt,
@@ -73,6 +80,8 @@ export async function listMyQna(memberId: number): Promise<QnaRow[]> {
     LEFT JOIN dbo.courses co ON co.course_id = cl.course_id
     LEFT JOIN dbo.teachers t ON p.answered_by_type = N'teacher' AND t.teacher_id = p.answered_by_id
     WHERE p.board_code = N'study_qna' AND p.author_type = N'member' AND p.author_id = @m AND p.is_deleted = 0
+      AND (@qt IS NULL OR CHARINDEX(@qt, p.title) > 0)
+      AND (@qc IS NULL OR CHARINDEX(@qc, p.content) > 0)
     ORDER BY p.is_pinned DESC, p.post_id DESC`);
   return r.recordset;
 }

@@ -127,6 +127,8 @@ export interface ExceptionDetail extends ExceptionListRow {
   /** 관리자 처리 메모 — 학습자에게 보인다(사용자 결정 11/16) */
   adminMemo: string | null;
   files: { fileId: number; fileName: string; docType: string | null }[];
+  /** 관리자 처리 기록(허용 IP · 추가 시험 · 공결)이 걸려 있음 — 「신청」으로 되돌려졌어도 지우지 못함 */
+  hasRecords: boolean;
 }
 
 /** 자기 신청 하나 — 남의 번호면 null */
@@ -135,7 +137,10 @@ export async function getMyException(memberId: number, exceptionId: number): Pro
   const r = await pool.request().input("m", sql.Int, memberId).input("id", sql.Int, exceptionId).query(`
     SELECT exception_id AS exceptionId, kind, ${DAY("start_date")} AS startDate, ${DAY("end_date")} AS endDate,
       status, ${KST("created_at")} AS createdAt, ${KST("processed_at")} AS processedAt,
-      content, case_type AS caseType, partner_login_id AS partnerLoginId, admin_memo AS adminMemo
+      content, case_type AS caseType, partner_login_id AS partnerLoginId, admin_memo AS adminMemo,
+      CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.ip_allowances WHERE exception_id = @id)
+             OR EXISTS (SELECT 1 FROM dbo.retest_grants WHERE exception_id = @id)
+             OR EXISTS (SELECT 1 FROM dbo.excused_weeks WHERE exception_id = @id) THEN 1 ELSE 0 END AS BIT) AS hasRecords
     FROM dbo.member_exceptions WHERE member_id = @m AND exception_id = @id;
 
     SELECT f.file_id AS fileId, f.file_name AS fileName, f.doc_type AS docType
@@ -180,4 +185,50 @@ export async function listMyExceptionClasses(memberId: number): Promise<Exceptio
     WHERE e.member_id = @m AND e.status <> N'수강 취소'
     ORDER BY se.study_start DESC, co.name, cl.class_no`);
   return r.recordset;
+}
+
+// ── 학습자 신청 지우기 · 첨부 지우기 (옛 user/stdMng/excDel.asp · excFileDel.asp — 「신청」 상태일 때만) ──
+// 옛것은 CERT_EXC.is_del · CERT_EXC_ATTC.is_del 로 숨겼는데 새 표(member_exceptions · member_exception_files)에는
+// 숨김 칸이 없어 줄을 지운다. 과목 · 주차(DB 042)는 ON DELETE CASCADE 로 같이 지워진다.
+// 관리자 처리 기록(ip_allowances · retest_grants · excused_weeks)이 걸린 신청은 지우지 않는다(「신청」이면 원래 없다).
+
+export type MyExceptionChange = "ok" | "notFound" | "locked";
+
+/** 그 회원의 「신청」 상태 신청을 잠그고 보는 머리 — @id 가 정해져 있어야 한다 */
+const LOCK_EXCEPTION = `
+    SET XACT_ABORT ON;
+    BEGIN TRANSACTION;
+    DECLARE @status NVARCHAR(10) = (SELECT status FROM dbo.member_exceptions WITH (UPDLOCK, HOLDLOCK) WHERE exception_id = @id AND member_id = @m);
+    IF @status IS NULL
+    BEGIN ROLLBACK TRANSACTION; SELECT N'notFound' AS result; RETURN; END
+    IF @status <> N'신청'
+       OR EXISTS (SELECT 1 FROM dbo.ip_allowances WHERE exception_id = @id)
+       OR EXISTS (SELECT 1 FROM dbo.retest_grants WHERE exception_id = @id)
+       OR EXISTS (SELECT 1 FROM dbo.excused_weeks WHERE exception_id = @id)
+    BEGIN ROLLBACK TRANSACTION; SELECT N'locked' AS result; RETURN; END`;
+
+export async function deleteMyException(memberId: number, exceptionId: number): Promise<MyExceptionChange> {
+  const pool = await getPool();
+  const r = await pool.request().input("m", sql.Int, memberId).input("id", sql.Int, exceptionId).query<{ result: MyExceptionChange }>(`
+    ${LOCK_EXCEPTION}
+    DELETE FROM dbo.member_exception_files WHERE exception_id = @id;
+    DELETE FROM dbo.member_exceptions WHERE exception_id = @id;
+    COMMIT TRANSACTION;
+    SELECT N'ok' AS result;`);
+  return r.recordset[0]?.result ?? "notFound";
+}
+
+/** 첨부 하나 지우기 (옛 excFileDel.asp) — 그 회원의 「신청」 상태 신청의 첨부만 */
+export async function deleteMyExceptionFile(memberId: number, fileId: number): Promise<MyExceptionChange> {
+  const pool = await getPool();
+  const r = await pool.request().input("m", sql.Int, memberId).input("f", sql.Int, fileId).query<{ result: MyExceptionChange }>(`
+    DECLARE @id INT = (SELECT f.exception_id FROM dbo.member_exception_files f JOIN dbo.member_exceptions x ON x.exception_id = f.exception_id
+                       WHERE f.file_id = @f AND x.member_id = @m);
+    IF @id IS NULL
+    BEGIN SELECT N'notFound' AS result; RETURN; END
+    ${LOCK_EXCEPTION}
+    DELETE FROM dbo.member_exception_files WHERE file_id = @f AND exception_id = @id;
+    COMMIT TRANSACTION;
+    SELECT N'ok' AS result;`);
+  return r.recordset[0]?.result ?? "notFound";
 }

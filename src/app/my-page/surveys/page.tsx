@@ -66,6 +66,11 @@ async function SatisfactionList() {
                 <PopupButton href={`/popup/survey/${s.classId}`} className="ds-btn ds-btn--primary ds-btn--sm">
                   참여하기
                 </PopupButton>
+              ) : s.status === "참여 완료" && s.classId > 0 ? (
+                // 옛 lectSurvList.asp → survRs.asp: 참여한 설문은 내 응답을 보기만
+                <PopupButton href={`/popup/survey/${s.classId}`} className="ds-btn ds-btn--secondary ds-btn--sm">
+                  내 응답 보기
+                </PopupButton>
               ) : (
                 <button type="button" className="ds-btn ds-btn--sm" disabled>
                   {s.status === "참여 완료" ? "참여 완료" : s.status === "참여 전" ? "참여하기" : "참여 불가"}

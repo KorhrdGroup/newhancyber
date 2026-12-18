@@ -16,6 +16,10 @@ export interface AppealView {
   body: string;
   /** 처리 결과 — 처리 전이면 없음 */
   result?: { at: string; label: string; body: string };
+  /** 「신청」(처리 전) — 학습자가 지울 수 있다 (옛 appealView.asp). DB 신청만 */
+  deletable?: boolean;
+  /** 기타 이의신청이고 「신청」 — 내용을 고칠 수 있다 (옛 bbsAppealView.asp 수정) */
+  editable?: boolean;
 }
 
 export const AppealBadge = ({ appeal }: { appeal: AppealView }) => <span className={`ds-badge ds-badge--${appeal.tone}`}>{appeal.status}</span>;

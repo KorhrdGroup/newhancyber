@@ -6,8 +6,12 @@ import { submitWritingAction } from "@/app/popup/exam/actions";
 import FileField from "@/components/common/FileField";
 import { closePopup } from "../PopupActions";
 
+/** 글 제목 (DB 049 submissions.title NVARCHAR(200)) */
+const TITLE_MAX = 200;
+
 /**
  * 과제 · 학습심화활동 · 토론 글쓰기.
+ * db.withTitle 이면 제목 칸도 (학습심화활동 — 옛 user/stdMng/schDisRsIn.asp 의 「제목」 user_tit, 필수).
  * db 가 있으면 실제로 낸다 (submitWritingAction — 채점 전 · 기간 안이면 고쳐 낸다, initial 은 지금 낸 글).
  * 첨부 파일은 DB 에 둘 곳이 아직 없어 db 화면에서는 받지 않는다 (샘플 화면만 칸이 보인다).
  * 결과는 알림 창 대신 화면 안에 보인다.
@@ -21,8 +25,9 @@ export default function WriteForm({
   withFile?: boolean;
   submitLabel: string;
   placeholder: string;
-  db?: { classId: number; assessmentId: number; initial?: string };
+  db?: { classId: number; assessmentId: number; initial?: string; withTitle?: boolean; initialTitle?: string };
 }) {
+  const [title, setTitle] = useState(db?.initialTitle ?? "");
   const [body, setBody] = useState(db?.initial ?? "");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [isSending, startSending] = useTransition();
@@ -30,6 +35,10 @@ export default function WriteForm({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (db?.withTitle && !title.trim()) {
+      setMessage({ ok: false, text: "제목을 적어 주세요." });
+      return;
+    }
     if (!body.trim()) {
       setMessage({ ok: false, text: "내용을 적어 주세요." });
       return;
@@ -40,7 +49,7 @@ export default function WriteForm({
     }
     setMessage(null);
     startSending(async () => {
-      const r = await submitWritingAction(db.classId, db.assessmentId, body);
+      const r = await submitWritingAction(db.classId, db.assessmentId, body, db.withTitle ? title : undefined);
       if (r.needLogin) {
         router.push(`/member/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
@@ -55,6 +64,21 @@ export default function WriteForm({
 
   return (
     <form onSubmit={submit}>
+      {db?.withTitle && (
+        <div className="pp-field">
+          <label className="ds-label" htmlFor="write-title">
+            제목
+          </label>
+          <input
+            id="write-title"
+            className="ds-input"
+            placeholder="제목을 입력해 주세요."
+            value={title}
+            maxLength={TITLE_MAX}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </div>
+      )}
       <div className="pp-field">
         <label className="ds-label" htmlFor="write-body">
           내용

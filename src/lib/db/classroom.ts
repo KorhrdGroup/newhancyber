@@ -13,6 +13,53 @@ import { getPool, sql } from "./client";
 
 const DOT = (col: string) => `REPLACE(CONVERT(CHAR(10), ${col}, 23), '-', '.')`;
 const DOT_TIME = (col: string) => `REPLACE(CONVERT(VARCHAR(16), DATEADD(HOUR, 9, ${col}), 120), '-', '.')`;
+/** 오늘 (한국 날짜) */
+const KST_TODAY = "CAST(DATEADD(HOUR, 9, SYSUTCDATETIME()) AS DATE)";
+
+/**
+ * 강의실에 들어갈 수 있는지 볼 칸 (옛 stdList.asp goStd · stdView.asp · stdPraView.asp) — e = enrollments, cl = classes, s = semesters,
+ * dv = 배정된 반(class_divisions, 지운 반은 빼고 붙인 것). 판단은 src/lib/roomGate.ts.
+ *   hasDivision     반이 배정됐나 (옛 STD_MAS.cls_div_idx)
+ *   preDocsComplete 실습 사전 서류 1 · 2차 묶음이 모두 「완료」인가 (옛 pra_f_stat · pra_s_stat = 080004 — 교강사 · 관리자가 서류를 다 「완료」로 하면 됨)
+ *   inStudyPeriod   오늘이 학기 수강 기간(study_start ~ study_end) 안인가 · studyEnded 수강 기간이 지났나
+ *   inReview        오늘이 복습 기간(review_start ~ review_end) 안인가 — 빈 쪽은 보지 않음(옛 dateBetweenChk 는 빈 날짜면 통과)
+ *   retestOpen      아직 마감 전인 추가 시험이 부여돼 있나 (옛 stdFinView.asp — 수강 기간이 끝나도 추가 시험은 응시)
+ */
+const GATE_COLS = `CAST(CASE WHEN dv.division_id IS NULL THEN 0 ELSE 1 END AS BIT) AS hasDivision,
+      CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.practicum_records pg WHERE pg.enrollment_id = e.enrollment_id
+                               AND pg.pre1_status = N'완료' AND pg.pre2_status = N'완료') THEN 1 ELSE 0 END AS BIT) AS preDocsComplete,
+      CAST(CASE WHEN ${KST_TODAY} BETWEEN s.study_start AND s.study_end THEN 1 ELSE 0 END AS BIT) AS inStudyPeriod,
+      CAST(CASE WHEN ${KST_TODAY} > s.study_end THEN 1 ELSE 0 END AS BIT) AS studyEnded,
+      CAST(CASE WHEN (cl.review_start IS NULL OR ${KST_TODAY} >= cl.review_start) AND (cl.review_end IS NULL OR ${KST_TODAY} <= cl.review_end)
+                THEN 1 ELSE 0 END AS BIT) AS inReview,
+      CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.retest_grants rg WHERE rg.enrollment_id = e.enrollment_id AND rg.close_at >= SYSUTCDATETIME())
+                THEN 1 ELSE 0 END AS BIT) AS retestOpen`;
+
+/** 강의실 들어가기 판단에 쓰는 수강 칸 (readEnrollments · readRoomGate) */
+export interface RoomGateRow {
+  status: string;
+  isPractice: boolean;
+  hasDivision: boolean;
+  preDocsComplete: boolean;
+  inStudyPeriod: boolean;
+  studyEnded: boolean;
+  inReview: boolean;
+  retestOpen: boolean;
+}
+
+/** 그 회원 · 그 차수 수강의 들어가기 칸 — 수강이 없으면(수강 취소 포함) null */
+export async function readRoomGate(memberId: number, classId: number): Promise<RoomGateRow | null> {
+  const pool = await getPool();
+  const r = await pool.request().input("m", sql.Int, memberId).input("c", sql.Int, classId).query<RoomGateRow>(`
+    SELECT e.status, co.is_practice AS isPractice, ${GATE_COLS}
+    FROM dbo.enrollments e
+    JOIN dbo.classes cl ON cl.class_id = e.class_id
+    JOIN dbo.semesters s ON s.semester_id = cl.semester_id
+    JOIN dbo.courses co ON co.course_id = cl.course_id
+    LEFT JOIN dbo.class_divisions dv ON dv.division_id = e.division_id AND dv.is_deleted = 0
+    WHERE e.member_id = @m AND e.class_id = @c AND e.status <> N'수강 취소'`);
+  return r.recordset[0] ?? null;
+}
 
 
 /** 반영 비율 · 수료 기준 칸 (GRADING_APPLY 의 gw) */
@@ -20,10 +67,11 @@ const GRADING_COLS = `CAST(gw.w_attend AS INT) AS wAttend, CAST(gw.w_mid AS INT)
       CAST(gw.w_quiz AS INT) AS wQuiz, CAST(gw.w_discussion AS INT) AS wDiscussion, CAST(gw.w_activity AS INT) AS wActivity,
       CAST(gw.w_offline AS INT) AS wOffline, CAST(gw.w_site AS INT) AS wSite, CAST(gw.w_journal AS INT) AS wJournal, CAST(gw.w_eval AS INT) AS wEval,
       CAST(gw.cert_attend AS INT) AS certAttend, CAST(gw.cert_score AS INT) AS certScore`;
-export interface EnrollmentRow {
+export interface EnrollmentRow extends RoomGateRow {
   classId: number;
   enrollmentId: number;
   status: string;
+  semesterId: number;
   semester: string;
   courseName: string;
   courseNo: string;
@@ -36,6 +84,8 @@ export interface EnrollmentRow {
   studyEnd: string;
   /** YYYY-MM-DD (계산용) */
   studyStartYmd: string;
+  studyEndYmd: string;
+  reviewStart: string | null;
   reviewEnd: string | null;
   creditApplyDate: string | null;
   degreeApplyDate: string | null;
@@ -70,6 +120,15 @@ export interface EnrollmentRow {
   siteScore: number | null;
   journalScore: number | null;
   evalScore: number | null;
+  /** 실습 강의실 카드 (옛 stdPraView.asp) — 과목 실습 구분(사회복지 · 평생교육) · 평가회 출석 · 출석 날짜 · 실습일지 상태 */
+  practiceType: string | null;
+  otAttended: boolean | null;
+  midAttended: boolean | null;
+  finalAttended: boolean | null;
+  otDate: string | null;
+  midDate: string | null;
+  finalDate: string | null;
+  journalStatus: string | null;
   contentId: number | null;
   /** 관리자 「성적 보고」에서 확정했는지 (conf_grades.confirmed_at) — 성적증명서는 확정된 것만 */
   gradeConfirmed: boolean;
@@ -92,11 +151,11 @@ const DOT_KST = (col: string) => `REPLACE(CONVERT(VARCHAR(16), ${col}, 120), '-'
 export async function readEnrollments(memberId: number, classId: number | null = null): Promise<EnrollmentRow[]> {
   const pool = await getPool();
   const r = await pool.request().input("m", sql.Int, memberId).input("c", sql.Int, classId).query<EnrollmentRow>(`
-    SELECT cl.class_id AS classId, e.enrollment_id AS enrollmentId, e.status, s.name AS semester,
+    SELECT cl.class_id AS classId, e.enrollment_id AS enrollmentId, e.status, s.semester_id AS semesterId, s.name AS semester,
       co.name AS courseName, co.course_no AS courseNo, CAST(cl.class_no AS INT) AS classNo, CAST(co.credit AS INT) AS credit,
       co.is_practice AS isPractice, cc.name AS category, t.name AS teacherName,
       ${DOT("s.study_start")} AS studyStart, ${DOT("s.study_end")} AS studyEnd, CONVERT(CHAR(10), s.study_start, 23) AS studyStartYmd,
-      ${DOT("cl.review_end")} AS reviewEnd, ${DOT("s.credit_apply_date")} AS creditApplyDate, ${DOT("s.degree_apply_date")} AS degreeApplyDate,
+      CONVERT(CHAR(10), s.study_end, 23) AS studyEndYmd, ${DOT("cl.review_start")} AS reviewStart, ${DOT("cl.review_end")} AS reviewEnd, ${DOT("s.credit_apply_date")} AS creditApplyDate, ${DOT("s.degree_apply_date")} AS degreeApplyDate,
       -- 출석 · 결석 · 전체 차시는 옛 사이트 계산(attendSql.ts — 교강사 · 관리자 화면과 같은 값)
       CAST(e.progress AS FLOAT) AS progress, CAST(${ATTEND_DONE} AS INT) AS attendCount, CAST(${ATTEND_ABSENT} AS INT) AS absentCount,
       CAST(${ATTEND_TOTAL} AS INT) AS totalSessions,
@@ -106,6 +165,9 @@ export async function readEnrollments(memberId: number, classId: number | null =
       ${GRADING_COLS},
       CAST(prs.offline_attend_score AS FLOAT) AS offlineScore, CAST(prs.site_score AS FLOAT) AS siteScore,
       CAST(prs.journal_score AS FLOAT) AS journalScore, CAST(prs.eval_score AS FLOAT) AS evalScore,
+      co.practice_type AS practiceType, prs.ot_attended AS otAttended, prs.mid_meeting_attended AS midAttended,
+      prs.final_meeting_attended AS finalAttended, ${DOT("prs.ot_date")} AS otDate, ${DOT("prs.mid_meeting_date")} AS midDate,
+      ${DOT("prs.final_meeting_date")} AS finalDate, prs.journal_status AS journalStatus,
       co.content_id AS contentId,
       CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.conf_grades cg WHERE cg.enrollment_id = e.enrollment_id AND cg.confirmed_at IS NOT NULL)
                 THEN 1 ELSE 0 END AS BIT) AS gradeConfirmed,
@@ -117,7 +179,8 @@ export async function readEnrollments(memberId: number, classId: number | null =
       ${DOT_KST("cl.practice_ot_at")} AS practiceOtAt, ${DOT_KST("cl.practice_mid_eval_at")} AS practiceMidEvalAt,
       ${DOT_KST("cl.practice_final_eval_at")} AS practiceFinalEvalAt,
       ${DOT("cl.practice_journal_start")} AS practiceJournalStart, ${DOT("cl.practice_journal_end")} AS practiceJournalEnd,
-      ${DOT("cl.practice_period_start")} AS practicePeriodStart, ${DOT("cl.practice_period_end")} AS practicePeriodEnd
+      ${DOT("cl.practice_period_start")} AS practicePeriodStart, ${DOT("cl.practice_period_end")} AS practicePeriodEnd,
+      ${GATE_COLS}
     FROM dbo.enrollments e
     JOIN dbo.classes cl ON cl.class_id = e.class_id
     JOIN dbo.semesters s ON s.semester_id = cl.semester_id
@@ -127,7 +190,8 @@ export async function readEnrollments(memberId: number, classId: number | null =
     LEFT JOIN dbo.class_divisions dv ON dv.division_id = e.division_id AND dv.is_deleted = 0
     LEFT JOIN dbo.teachers t ON t.teacher_id = CASE WHEN dv.division_id IS NOT NULL THEN dv.teacher_id ELSE cl.teacher_id END
     ${GRADING_APPLY("e.enrollment_id", "cl.course_id", "co.is_practice")}
-    OUTER APPLY (SELECT p.offline_attend_score, p.site_score, p.journal_score, p.eval_score
+    OUTER APPLY (SELECT p.offline_attend_score, p.site_score, p.journal_score, p.eval_score, p.ot_attended, p.mid_meeting_attended,
+                        p.final_meeting_attended, p.ot_date, p.mid_meeting_date, p.final_meeting_date, p.journal_status
                    FROM dbo.practicum_records p WHERE p.enrollment_id = e.enrollment_id AND co.is_practice = 1) prs
     ${ATTEND_APPLY}
     WHERE e.member_id = @m AND e.status <> N'수강 취소' AND (@c IS NULL OR cl.class_id = @c)
@@ -167,6 +231,9 @@ export interface AssessmentRow {
   score: number | null;
   /** 추가 시험이 부여된 시험 (DB 042) — 기간 · 제출은 추가 시험 것 */
   isRetest: boolean;
+  /** 응시일 · 채점일 (한국 날짜 「YYYY.MM.DD」, 없으면 null) — 옛 gradeResult.asp 의 sdate · sc_date */
+  takenOn: string | null;
+  gradedOn: string | null;
 }
 
 /**
@@ -181,13 +248,15 @@ export async function readAssessments(classId: number, enrollmentId: number): Pr
       CASE WHEN p.open_at IS NOT NULL AND SYSDATETIME() < p.open_at THEN 'before'
            WHEN p.close_at IS NOT NULL AND SYSDATETIME() > p.close_at THEN 'closed' ELSE 'open' END AS phase,
       sb.status AS submissionStatus, CAST(CASE WHEN sb.status = N'채점 완료' THEN sb.score END AS FLOAT) AS score,
-      CAST(CASE WHEN g.grant_id IS NULL THEN 0 ELSE 1 END AS BIT) AS isRetest
+      CAST(CASE WHEN g.grant_id IS NULL THEN 0 ELSE 1 END AS BIT) AS isRetest,
+      ${DOT("DATEADD(HOUR, 9, ISNULL(sb.started_at, sb.submitted_at))")} AS takenOn,
+      ${DOT("CASE WHEN sb.status = N'채점 완료' THEN DATEADD(HOUR, 9, sb.graded_at) END")} AS gradedOn
     FROM dbo.assessments a
     LEFT JOIN dbo.retest_grants g ON g.assessment_id = a.assessment_id AND g.enrollment_id = @e
                                  AND a.kind IN (N'중간고사', N'기말고사', N'퀴즈')
     CROSS APPLY (SELECT CASE WHEN g.grant_id IS NULL THEN a.open_at ELSE g.open_at END AS open_at,
                         CASE WHEN g.grant_id IS NULL THEN a.close_at ELSE g.close_at END AS close_at) p
-    OUTER APPLY (SELECT TOP 1 x.status, x.score FROM dbo.submissions x
+    OUTER APPLY (SELECT TOP 1 x.status, x.score, x.started_at, x.submitted_at, x.graded_at FROM dbo.submissions x
                  WHERE x.assessment_id = a.assessment_id AND x.enrollment_id = @e
                    AND (g.grant_id IS NULL OR x.is_retest = 1)
                  ORDER BY x.is_retest DESC) sb
@@ -195,6 +264,20 @@ export async function readAssessments(classId: number, enrollmentId: number): Pr
     ORDER BY CASE a.kind WHEN N'중간고사' THEN 1 WHEN N'기말고사' THEN 2 WHEN N'과제' THEN 3 WHEN N'퀴즈' THEN 4
                          WHEN N'토론' THEN 5 ELSE 6 END, a.round_no`);
   return r.recordset;
+}
+
+/**
+ * 학습자 평균 진도 (옛 gradeResult.asp avg_prog) — 그 차수의 반(지운 반 빼고)에 배정된 수강 가운데 수강 중 · 미수료 · 수료의
+ * 진도율 평균, 소수 한 자리. 수강이 없으면 null. 이름 · 번호는 내보내지 않는다(평균 숫자만).
+ */
+export async function readClassAvgProgress(classId: number): Promise<number | null> {
+  const pool = await getPool();
+  const r = await pool.request().input("c", sql.Int, classId).query<{ avg: number | null }>(`
+    SELECT CAST(ROUND(AVG(CAST(e.progress AS FLOAT)), 1) AS FLOAT) AS avg
+    FROM dbo.enrollments e
+    JOIN dbo.class_divisions dv ON dv.division_id = e.division_id AND dv.class_id = @c AND dv.is_deleted = 0
+    WHERE e.class_id = @c AND e.status IN (N'수강 중', N'미수료', N'수료')`);
+  return r.recordset[0]?.avg ?? null;
 }
 
 export interface SyllabusRow {

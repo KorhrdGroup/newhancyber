@@ -18,7 +18,7 @@ export interface ReviewActionResult {
 const clean = (v: FormDataEntryValue | null) =>
   (typeof v === "string" ? v : "").replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, "").trim();
 
-/** 나의 강의실 「종료된 과목」에서 쓰는 수강 후기 — 그 회원의 종료된 수강인지는 DB 쪽에서 다시 확인한다 */
+/** 나의 강의실 「종료된 과목」에서 쓰는 수강 후기 — 그 회원의 수강(수강 취소 빼고)인지는 DB 쪽에서 다시 확인한다 */
 export async function writeReview(formData: FormData): Promise<ReviewActionResult> {
   const member = await getCurrentMember();
   if (!member) return { ok: false, needLogin: true, message: "로그인이 필요해요." };
@@ -36,7 +36,7 @@ export async function writeReview(formData: FormData): Promise<ReviewActionResul
 
   try {
     const r = await createCourseReview(member.memberId, classId, title, body, stars);
-    if (r.result === "notMine") return { ok: false, message: "수강을 마친 과목에만 후기를 쓸 수 있어요." };
+    if (r.result === "notMine") return { ok: false, message: "수강한 과목에만 후기를 쓸 수 있어요." };
     if (r.result === "already") return { ok: false, postId: r.postId, message: "이 과목에는 이미 후기를 썼어요." };
     return { ok: true, postId: r.postId, message: "후기를 올렸어요. 수강신청 › 수강후기에서 볼 수 있어요." };
   } catch (err) {

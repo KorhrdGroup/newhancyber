@@ -28,6 +28,14 @@ export interface ListParams {
 type SearchParams = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
 
+/** 검색 범위 — 옛 bbs/bbsList.asp 처럼 제목 · 내용 · 등록자 */
+const BOARD_SCOPES = [
+  { value: "title", label: "제목" },
+  { value: "content", label: "내용" },
+  { value: "all", label: "제목+내용" },
+  { value: "author", label: "등록자" },
+];
+
 /** 주소의 ?page · q · scope · tag 를 읽는다. tag 는 tags 안의 값만 받는다 */
 export function readListParams(sp: SearchParams, tags: readonly string[] = []): ListParams {
   const page = Number.parseInt(one(sp.page), 10);
@@ -162,7 +170,7 @@ export default function DbBoardList({
 
       <div className="practice-support-notice-list-section desktop-only">
         <div className="container" style={{ backgroundColor: "#fff" }}>
-          <SearchBox total={total + (topTotal ?? topPosts.length)} lead={segment ?? undefined} search={search} />
+          <SearchBox total={total + (topTotal ?? topPosts.length)} lead={segment ?? undefined} scopes={BOARD_SCOPES} search={search} />
           {shown.length > 0 ? <BoardTable posts={shown} columns={columns} dateLabel={dateLabel} /> : empty}
           <Pagination className="desktop-only" pages={pages} current={params.page} hrefFor={hrefFor} />
         </div>

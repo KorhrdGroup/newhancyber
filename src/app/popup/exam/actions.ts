@@ -9,6 +9,7 @@ import { checkUpload } from "@/lib/uploadFile";
 import { isDbConfigured } from "@/lib/db/client";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate, PC_GATE_MESSAGE } from "@/lib/pcGate";
+import { roomBlockedFor } from "@/lib/roomGate";
 
 /**
  * 시험 · 과제 참여 서버 액션 (src/lib/db/assessments.ts). 회원 번호는 로그인 쿠키에서만,
@@ -40,6 +41,15 @@ function errorSummary(err: unknown): string {
 
 const NOT_ALLOWED = "지금은 참여할 수 없어요. 수강 중인 과목인지, 참여 기간인지 확인해 주세요.";
 
+/**
+ * 강의실 들어가기와 같은 확인 (src/lib/roomGate.ts — 실습 사전 서류 · 반 배정 · 수강 대기 · 수강 기간). 막히면 옛 문구.
+ * 추가 시험(DB 042)은 학기 수강 기간 대신 부여된 응시 기간을 쓴다 (그 기간은 SQL 이 본다). 답 저장 · 답안 제출은 막지 않는다(PC 확인과 같음).
+ */
+async function roomGate(memberId: number, classId: number, assessmentId: number): Promise<string | null> {
+  const la = await readLearnerAssessment(memberId, classId, assessmentId);
+  return roomBlockedFor(memberId, classId, "study", { skipPeriod: la?.isRetest ?? false });
+}
+
 /** 시험 시작 — 「응시 중」을 만든다. 시작하면 시험지 화면으로 넘어간다 */
 export async function startExamAction(classId: number, assessmentId: number): Promise<ParticipationResult> {
   if (!isDbConfigured()) return { ok: false, message: "지금은 시험을 볼 수 없어요." };
@@ -50,6 +60,8 @@ export async function startExamAction(classId: number, assessmentId: number): Pr
     if (!member) return { ok: false, needLogin: true, message: "로그인한 뒤 시험을 볼 수 있어요." };
     const gate = await checkPcGate(member.memberId);
     if (gate !== "ok") return { ok: false, message: PC_GATE_MESSAGE[gate] };
+    const roomBlocked = await roomGate(member.memberId, k.c, k.a);
+    if (roomBlocked) return { ok: false, message: roomBlocked };
     const r = await startExam(member.memberId, k.c, k.a, trustedIp(await headers()));
     if (r === "ok") return { ok: true, message: "" };
     if (r === "survey") return { ok: false, message: "기말고사는 강의 평가를 마친 뒤에 볼 수 있어요. 강의실의 「강의 평가」를 먼저 해 주세요." };
@@ -125,7 +137,7 @@ export async function submitWritingAction(classId: number, assessmentId: number,
   if (!isDbConfigured()) return { ok: false, message: "지금은 제출할 수 없어요." };
   const k = ids(classId, assessmentId);
   if (!k) return { ok: false, message: "과제를 찾을 수 없어요." };
-  // 토론 글은 제목 + 내용 (옛 disRsIn.asp — DB 049). 학습심화활동은 제목 없음(undefined)
+  // 토론 · 학습심화활동 글은 제목 + 내용 (옛 disRsIn.asp · schDisRsIn.asp user_tit — DB 049). 과제는 제목 없음(undefined)
   const head = title === undefined ? null : typeof title === "string" ? title.replace(/\s+/g, " ").trim() : "";
   if (head !== null && !head) return { ok: false, message: "제목을 적어 주세요." };
   if (head !== null && head.length > TITLE_MAX) return { ok: false, message: `제목은 ${TITLE_MAX}자까지 적을 수 있어요.` };
@@ -137,6 +149,8 @@ export async function submitWritingAction(classId: number, assessmentId: number,
     if (!member) return { ok: false, needLogin: true, message: "로그인한 뒤 제출할 수 있어요." };
     const gate = await checkPcGate(member.memberId);
     if (gate !== "ok") return { ok: false, message: PC_GATE_MESSAGE[gate] };
+    const roomBlocked = await roomGate(member.memberId, k.c, k.a);
+    if (roomBlocked) return { ok: false, message: roomBlocked };
     const r = await submitWriting(member.memberId, k.c, k.a, body, head, trustedIp(await headers()));
     if (r === "ok") return { ok: true, message: "제출했어요. 기간 안에는 고쳐서 다시 낼 수 있어요." };
     if (r === "noTitle") return { ok: false, message: "제목을 적어 주세요. (창을 새로 고친 뒤 다시 내 주세요)" };
@@ -163,6 +177,8 @@ export async function submitAssignmentFileAction(formData: FormData): Promise<Pa
     if (!member) return { ok: false, needLogin: true, message: "로그인한 뒤 제출할 수 있어요." };
     const gate = await checkPcGate(member.memberId);
     if (gate !== "ok") return { ok: false, message: PC_GATE_MESSAGE[gate] };
+    const roomBlocked = await roomGate(member.memberId, k.c, k.a);
+    if (roomBlocked) return { ok: false, message: roomBlocked };
     const checked = await checkUpload(file, { allowed: ASSIGNMENT_FILE_EXTS, max: ASSIGNMENT_FILE_MAX, fallbackName: "과제" });
     if (!checked.ok)
       return {
@@ -203,6 +219,8 @@ export async function deleteDiscussionAction(classId: number, assessmentId: numb
     if (!member) return { ok: false, needLogin: true, message: "로그인한 뒤 지울 수 있어요." };
     const gate = await checkPcGate(member.memberId);
     if (gate !== "ok") return { ok: false, message: PC_GATE_MESSAGE[gate] };
+    const roomBlocked = await roomGate(member.memberId, k.c, k.a);
+    if (roomBlocked) return { ok: false, message: roomBlocked };
     const r = await deleteDiscussionPost(member.memberId, k.c, k.a);
     if (r === "ok") return { ok: true, message: "글을 지웠어요." };
     if (r === "graded") return { ok: false, message: "이미 채점이 끝나 지울 수 없어요." };
@@ -243,6 +261,8 @@ export async function discussionCommentAction(
     if (!member) return { ok: false, needLogin: true, message: "로그인한 뒤 댓글을 쓸 수 있어요." };
     const gate = await checkPcGate(member.memberId);
     if (gate !== "ok") return { ok: false, message: PC_GATE_MESSAGE[gate] };
+    const roomBlocked = await roomGate(member.memberId, k.c, k.a);
+    if (roomBlocked) return { ok: false, message: roomBlocked };
     const r = isAdd
         ? await addDiscussionComment(member.memberId, k.c, k.a, targetId, body as string)
         : await changeDiscussionComment(member.memberId, k.c, k.a, targetId, body);

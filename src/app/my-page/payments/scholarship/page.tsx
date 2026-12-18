@@ -3,12 +3,14 @@ import { redirect } from "next/navigation";
 import PageTabs from "@/components/common/PageTabs";
 import { sampleScholarships } from "@/components/course-registration/extra/extraData";
 import PopupButton from "@/components/my-classroom/PopupButton";
+import ConfirmButton from "@/components/my-page/a/ConfirmButton";
 import MyPageShell from "@/components/my-page/MyPageShell";
 import { isDbConfigured } from "@/lib/db/client";
 import { listMemberScholarships } from "@/lib/db/scholarships";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { myPagePaymentTabs } from "@/lib/navigation";
 import "@/styles/extra-pages.css";
+import { deleteScholarship } from "./actions";
 
 export const metadata: Metadata = { title: "장학 현황 - 마이페이지" };
 
@@ -36,6 +38,8 @@ interface Row {
   status: string;
   note: string | null;
   paymentId: string | null;
+  /** 「신청 중 · 확인 중」 — 학습자가 고치거나 지울 수 있다 (옛 scholarshipView.asp) */
+  editable?: boolean;
 }
 
 /**
@@ -58,6 +62,7 @@ export default async function PaymentScholarshipPage() {
       status: s.status,
       note: s.rejectReason,
       paymentId: String(s.paymentId),
+      editable: s.status === "신청 중" || s.status === "확인 중",
     }));
   } else {
     list = sampleScholarships.map((s, i) => ({ ...s, key: String(i), amountNote: null, note: null, paymentId: null }));
@@ -121,7 +126,16 @@ export default async function PaymentScholarshipPage() {
                   {s.note && <span className="pp-note"> · {s.note}</span>}
                 </td>
                 {isDb && (
-                  <td data-label="보기">{s.paymentId && <PopupButton href={`/popup/payment/${s.paymentId}`}>결제 상세</PopupButton>}</td>
+                  <td data-label="보기">
+                    {s.paymentId && <PopupButton href={`/popup/payment/${s.paymentId}`}>결제 상세</PopupButton>}
+                    {s.editable && (
+                      <>
+                        {" "}
+                        <PopupButton href={`/popup/scholarship/edit/${s.key}`}>수정</PopupButton>{" "}
+                        <ConfirmButton label="삭제" question="장학 신청을 지울까요?" action={deleteScholarship} id={Number(s.key)} />
+                      </>
+                    )}
+                  </td>
                 )}
               </tr>
             ))}

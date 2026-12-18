@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { deleteException, deleteExceptionFile } from "@/app/my-page/exceptions/actions";
+import ConfirmButton from "@/components/my-page/a/ConfirmButton";
 import StatusBadge from "@/components/my-page/a/StatusBadge";
 import type { ExceptionDetail, ExceptionListRow } from "@/lib/db/exceptions";
 import { KIND_LABELS } from "@/lib/exceptionOptions";
@@ -69,7 +71,8 @@ function toRows(content: string): { label: string; value: string }[] {
 
 /** 신청 상세 (원본 /stdMng/excView.asp). 처리 메모는 학습자에게 보인다(사용자 결정 11/16) */
 export function ExceptionResultDetail({ r, listHref }: { r: ExceptionDetail; listHref: string }) {
-  const done = r.status !== "신청";
+  // 「신청」이어도 관리자 처리 기록이 걸려 있으면 지우기 버튼을 보이지 않음(서버도 거절)
+  const done = r.status !== "신청" || r.hasRecords;
   return (
     <>
       <article className="lx-panel lx-post">
@@ -114,6 +117,19 @@ export function ExceptionResultDetail({ r, listHref }: { r: ExceptionDetail; lis
             {file.fileName}
           </a>
         ))}
+        {/* 옛 excView.asp — 「신청」 상태일 때만 첨부 지우기 · 신청 지우기 */}
+        {!done &&
+          r.files.map((file) => (
+            <p key={`del-${file.fileId}`} className="ds-mt-8">
+              <ConfirmButton
+                label={`「${file.fileName}」 삭제`}
+                question="이 증빙 서류를 지울까요?"
+                action={deleteExceptionFile}
+                id={file.fileId}
+                className="ds-btn ds-btn--ghost ds-btn--sm"
+              />
+            </p>
+          ))}
       </article>
 
       {done ? (
@@ -140,6 +156,16 @@ export function ExceptionResultDetail({ r, listHref }: { r: ExceptionDetail; lis
         <Link href={listHref} className="ds-btn ds-btn--secondary ds-btn--lg">
           목록
         </Link>
+        {!done && (
+          <ConfirmButton
+            label="삭제"
+            question="이 신청을 지울까요?"
+            action={deleteException}
+            id={r.exceptionId}
+            doneHref={listHref}
+            className="ds-btn ds-btn--secondary ds-btn--lg"
+          />
+        )}
       </div>
     </>
   );

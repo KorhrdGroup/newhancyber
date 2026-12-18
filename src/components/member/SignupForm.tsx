@@ -387,14 +387,15 @@ export default function SignupForm({ preview = false }: { preview?: boolean }) {
             </div>
           </Field>
 
+          {/* 옛 usr_join02.asp 「교육과정 안내 수신 여부」 — 문자 · 이메일 따로, 처음부터 체크 (쪽지는 새 사이트에 없어 뺌) */}
           <Field label="SMS/이메일 수신동의">
             <div className="mq-checks">
               <label className="ds-check">
-                <input type="checkbox" id="smsConsent" name="smsConsent" />
+                <input type="checkbox" id="smsConsent" name="smsConsent" defaultChecked />
                 문자(SMS)
               </label>
               <label className="ds-check">
-                <input type="checkbox" id="emailConsent" name="emailConsent" />
+                <input type="checkbox" id="emailConsent" name="emailConsent" defaultChecked />
                 이메일
               </label>
             </div>

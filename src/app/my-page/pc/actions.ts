@@ -19,9 +19,11 @@ export interface PcActionResult {
 
 const FAILED = "지금은 처리할 수 없어요. 잠시 뒤 다시 시도해 주세요.";
 
-export async function registerThisPc(): Promise<PcActionResult> {
+/** agreed — 개인정보 수집 · 이용 동의 (옛 user/stdMng/pcList.asp 「유의사항에 동의해 주세요.」 — 서버도 다시 본다) */
+export async function registerThisPc(agreed: boolean): Promise<PcActionResult> {
   const member = await getCurrentMember();
   if (!member) return { ok: false, needLogin: true, message: "로그인이 필요해요." };
+  if (agreed !== true) return { ok: false, message: "유의 사항에 동의해 주세요." };
   try {
     const h = await headers();
     const result = await touchMemberPc(member.memberId, await ensureDeviceId(), trustedIp(h) || null, h.get("user-agent") ?? "");

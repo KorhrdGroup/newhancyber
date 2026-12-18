@@ -6,6 +6,7 @@ import { examRules, getCourse, getExamQuestions } from "@/components/my-classroo
 import { blockedReason, getMyAssessment } from "@/lib/classroom";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate } from "@/lib/pcGate";
+import { roomBlockedFor } from "@/lib/roomGate";
 import { readExamClock, readQuestions } from "@/lib/db/assessments";
 
 export const metadata: Metadata = { title: "시험 응시" };
@@ -31,6 +32,7 @@ export default async function ExamPopup({
     if (la.submissionStatus !== "응시 중" || blockedReason(la)) redirect(notice);
     const member = await getCurrentMember();
     if (member && (await checkPcGate(member.memberId)) !== "ok") redirect(notice); // 유의사항이 막힌 까닭을 보여 준다
+    if (member && (await roomBlockedFor(member.memberId, la.classId, "study", { skipPeriod: la.isRetest }))) redirect(notice); // 강의실 들어가기(roomGate.ts)도 같게
     const [questions, clock] = await Promise.all([
       readQuestions(la.assessmentId, la.submissionId ?? null),
       member ? readExamClock(member.memberId, la.classId, la.assessmentId) : null,

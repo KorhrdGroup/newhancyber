@@ -10,6 +10,8 @@ import { SurveyLoginNeeded, SurveyUnavailable } from "@/components/my-page/a/Sur
 import { getDemandSurvey, surveyTabs, type DemandQuestion } from "@/components/my-page/myPageDataA";
 import { isDbConfigured } from "@/lib/db/client";
 import { demandBlockedReason, readDemandSurvey, type DemandSurvey } from "@/lib/db/demandSurveys";
+import { readMySurveyAnswers, type MySurveyAnswer } from "@/lib/db/surveys";
+import SurveyAnswers from "@/components/my-classroom/popups/SurveyAnswers";
 import { errorSummary, loadCurrentMember } from "@/lib/publicBoards";
 
 export const metadata: Metadata = { title: "수요 조사 응답 - 설문조사 - 마이페이지" };
@@ -66,13 +68,30 @@ export default async function DemandSurveyPage({ params }: { params: Promise<{ i
   if (member === null) return shell(<SurveyLoginNeeded next={`${LIST_HREF}/${surveyId}`} />);
   if (member === "failed") return shell(<SurveyUnavailable />);
   let survey: DemandSurvey | null;
+  let myAnswers: MySurveyAnswer[] | null = null;
   try {
     survey = await readDemandSurvey(member.memberId, surveyId);
+    // 이미 응답했으면 내 응답 보기 (옛 survList.asp → survRs.asp — 이 회원의 수요 조사 응답만)
+    if (survey?.respondedAt) myAnswers = await readMySurveyAnswers(member.memberId, survey.surveyId, null);
   } catch (err) {
     console.error("수요 조사 읽기 실패", errorSummary(err));
     return shell(<SurveyUnavailable />);
   }
   if (!survey) notFound();
+  if (survey.respondedAt && myAnswers) {
+    return shell(
+      <>
+        <Head title={survey.title} intro={survey.intro} start={survey.startDate} end={survey.endDate} />
+        <p className="pp-note ds-mb-16">참여 일시 {survey.respondedAt} · 낸 응답은 고칠 수 없어요.</p>
+        <SurveyAnswers questions={survey.questions} answers={myAnswers} />
+        <p className="ds-mt-16">
+          <Link href={LIST_HREF} className="ds-btn ds-btn--secondary">
+            수요 조사 목록
+          </Link>
+        </p>
+      </>,
+    );
+  }
   const blocked = demandBlockedReason(survey);
   return shell(
     <>

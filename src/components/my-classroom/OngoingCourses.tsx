@@ -1,21 +1,31 @@
 import Link from "next/link";
-import { getMyOngoingCourses } from "@/lib/classroom";
+import { getMyOngoingCourses, ONGOING_STATUSES, parseCourseListFilter } from "@/lib/classroom";
 import { isDbConfigured } from "@/lib/db/client";
+import { ROOM_MESSAGE } from "@/lib/roomGate";
 import { Badge, ProgressBar } from "./ClassroomUI";
 import ClassroomHeader from "./ClassroomHeader";
+import CourseListTools from "./CourseListTools";
 import PopupButton from "./PopupButton";
 import { getLessons } from "./classroomData";
 
-/** U37 나의 강의실 — 진행 중인 과목 (로그인한 회원의 수강 대기 · 수강 중, DB 가 없으면 샘플) */
-export default async function OngoingCourses() {
+/**
+ * U37 나의 강의실 — 진행 중인 과목 (로그인한 회원의 수강 대기 · 수강 중, DB 가 없으면 샘플).
+ * 옛 user/stdMng/stdList.asp 처럼 수강 기간이 안 끝난 학기를 탭으로 · 검색, 강의실 입장 버튼은 들어갈 수 없으면 까닭을 보인다
+ * (옛 알림 창 문구 그대로 — src/lib/roomGate.ts, 강의실 · 학습창 · 시험은 서버가 같은 규칙으로 다시 막는다).
+ * 실습 과목은 사전 서류가 모두 「완료」되기 전까지 「강의실 입장」 대신 「사전 서류」 (옛 popPraMain).
+ */
+export default async function OngoingCourses({ searchParams = {} }: { searchParams?: Record<string, string | string[] | undefined> }) {
   const isDb = isDbConfigured();
-  const courses = await getMyOngoingCourses();
-  const avgProgress = courses.length ? Math.round(courses.reduce((sum, c) => sum + c.progress, 0) / courses.length) : 0;
+  const filter = parseCourseListFilter(searchParams);
+  const { courses, tabs, activeTab, all } = await getMyOngoingCourses(filter);
+  const searching = Boolean(filter.q || filter.st || filter.sd || filter.ed);
+  // 위 요약은 탭 · 검색과 상관없이 진행 중인 모든 과목으로
+  const avgProgress = all.length ? Math.round(all.reduce((sum, c) => sum + c.progress, 0) / all.length) : 0;
   // DB 는 차시별 학습 기록이 없어 이 칸 대신 「개강 전」 과목 수를 보인다
   const todo = isDb
-    ? courses.filter((c) => c.status === "수강 대기").length
-    : courses.reduce((sum, c) => sum + getLessons(c.id).filter((l) => l.status === "학습 중" || l.status === "미학습").length, 0);
-  const credits = courses.reduce((sum, c) => sum + c.credit, 0);
+    ? all.filter((c) => c.status === "수강 대기").length
+    : all.reduce((sum, c) => sum + getLessons(c.id).filter((l) => l.status === "학습 중" || l.status === "미학습").length, 0);
+  const credits = all.reduce((sum, c) => sum + c.credit, 0);
 
   return (
     <main className="wrapper">
@@ -30,7 +40,7 @@ export default async function OngoingCourses() {
                 <Link href="/my-page/payments" className="ds-btn ds-btn--secondary">
                   결제 내역
                 </Link>
-                {courses.some((c) => c.status === "수강 중") && <PopupButton href="/popup/print/enrollment/all">수강확인서 출력</PopupButton>}
+                {all.some((c) => c.status === "수강 중") && <PopupButton href="/popup/print/enrollment/all">수강확인서 출력</PopupButton>}
               </>
             ) : (
               <>
@@ -45,7 +55,7 @@ export default async function OngoingCourses() {
           <div className="ds-stat">
             <div className="ds-stat-label">수강 중인 과목</div>
             <div className="ds-stat-value">
-              {courses.length}
+              {all.length}
               <small>과목</small>
             </div>
           </div>
@@ -72,8 +82,18 @@ export default async function OngoingCourses() {
           </div>
         </div>
 
+        <CourseListTools
+          basePath="/my-classroom"
+          tabs={tabs}
+          activeTab={activeTab}
+          filter={filter}
+          statusLabel="수강 상태"
+          statuses={ONGOING_STATUSES}
+          withPeriod
+        />
+
         {courses.length === 0 ? (
-          <p className="cr-empty">수강 중인 과목이 없습니다.</p>
+          <p className="cr-empty">{searching ? "검색 결과가 없습니다." : "수강 중인 과목이 없습니다."}</p>
         ) : (
           <div className="cr-list">
             {courses.map((course) => (
@@ -125,12 +145,29 @@ export default async function OngoingCourses() {
                   {course.isPractice && !course.practiceDocsDone && (
                     <p className="cr-alert">실습 과목은 사전 서류를 모두 내야 실습기관이 배정됩니다.</p>
                   )}
+                  {/* 들어갈 수 없는 까닭 — 옛 목록은 누르면 알림 창, 여기서는 미리 보인다 (사전 서류를 아직 다 안 낸 실습은 위 안내로 충분) */}
+                  {course.entryBlocked && !(course.entryBlocked === ROOM_MESSAGE.preDocs && !course.practiceDocsDone) && (
+                    <p className="cr-alert" role="status">
+                      {course.entryBlocked}
+                    </p>
+                  )}
                 </div>
                 <div className="cr-card-side">
-                  <Link href={`/my-classroom/${course.id}`} className="ds-btn ds-btn--primary">
-                    강의실 입장
-                  </Link>
-                  {course.isPractice ? (
+                  {course.isPractice && course.preDocsComplete === false ? (
+                    // 옛 stdList.asp: 실습 사전 서류가 모두 완료되기 전에는 「사전서류」 버튼(popPraMain)
+                    <PopupButton href={`/popup/practice-documents/${course.id}`} className="ds-btn ds-btn--primary">
+                      사전 서류
+                    </PopupButton>
+                  ) : course.entryBlocked ? (
+                    <button type="button" className="ds-btn ds-btn--primary" disabled>
+                      강의실 입장
+                    </button>
+                  ) : (
+                    <Link href={`/my-classroom/${course.id}`} className="ds-btn ds-btn--primary">
+                      강의실 입장
+                    </Link>
+                  )}
+                  {course.isPractice && course.preDocsComplete !== false ? (
                     <PopupButton href={`/popup/practice-documents/${course.id}`} className="ds-btn ds-btn--secondary">
                       실습 서류 제출
                     </PopupButton>

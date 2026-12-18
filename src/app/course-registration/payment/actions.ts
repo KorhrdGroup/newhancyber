@@ -25,10 +25,12 @@ const REASON_TEXT: Record<PaymentBlockReason, string> = {
   notFound: "없어진 과목",
   notOpen: "수강신청 기간이 아닌 과목",
   closed: "마감된 과목",
-  applied: "이미 신청한 과목",
+  applied: "이미 신청한 과목(같은 과목을 수강한 내역 포함)",
   // 반 배정 실패 (옛 pay_run 「정원이 초과되었습니다 · 분반이 불가능합니다 — 관리자에게 문의해 주세요」)
   divFull: "정원이 초과된 과목(관리자에게 문의해 주세요)",
   noDiv: "반 배정이 안 되는 과목(관리자에게 문의해 주세요)",
+  // 옛 cart.asp goPay 「모든과목의 강의계획서를 확인해 주세요.」 (DB 071)
+  syllabus: "강의계획서를 확인하지 않은 과목",
 };
 
 function errorSummary(err: unknown): string {

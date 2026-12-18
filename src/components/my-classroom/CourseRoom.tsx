@@ -5,11 +5,12 @@ import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate } from "@/lib/pcGate";
 import { isExamWeek } from "@/lib/weeks";
 import PcGateNotice from "./PcGateNotice";
+import RoomGateNotice from "./RoomGateNotice";
 import { Badge, ProgressBar } from "./ClassroomUI";
 import { TodoButton } from "./PopupActions";
 import ReferenceFile from "./ReferenceFile";
 import PopupButton from "./PopupButton";
-import { assessmentLabels, type Assessment } from "./classroomData";
+import { assessmentLabels, type Assessment, type PracticeMeeting, type PracticeRoom } from "./classroomData";
 
 /** 바로가기 3D 그림 (학점은행제 · 사회복지사 안내에서 쓰는 그림 묶음) */
 const CB_ICON = "/resources/images/credit-bank";
@@ -29,6 +30,76 @@ function assessmentHref(courseId: string, a: Assessment, isDb: boolean) {
   return `/popup/assessments/${courseId}/${a.type}`;
 }
 
+/** 실습 카드 한 장 — cr-eval 모양 (제목 · 상태 배지 · 정보 줄 · 버튼) */
+function PracticeCardBox({ title, badge, info, action }: { title: string; badge: string; info: string; action?: React.ReactNode }) {
+  return (
+    <div className="cr-eval">
+      <div className="cr-eval-type">
+        {title}
+        <Badge tone={badge === "출석" || badge === "완료" ? "success" : badge === "해당없음" ? "neutral" : "warning"}>{badge}</Badge>
+      </div>
+      <div className="cr-eval-period">{info}</div>
+      {action}
+    </div>
+  );
+}
+
+/** 점수 칸 — 0 보다 크면 「n점」, 아니면 미채점 (옛 pra_vt_sc · pra_ev_sc > 0) */
+const scoreText = (n: number | null) => (n !== null && n > 0 ? `${Math.round(n * 10) / 10}점` : "미채점");
+
+/** 평가회 카드 — 출석이면 출석 날짜, 아니면 관리자가 정한 일시 */
+const meetingInfo = (m: PracticeMeeting) => (m.attended && m.date ? `출석일 ${m.date}` : `일시 ${m.at ?? "-"}`);
+
+/**
+ * 실습 과목 강의실 카드 (옛 user/stdMng/stdPraView.asp). 사회복지: OT · 중간 평가회 · 최종 평가회 출석, 현장방문평가 · 실습일지 · 실습평가 점수.
+ * 평생교육: OT 출석, 현장방문평가 · 실습일지 · 실습평가 점수, 과제(반영 비율이 0 이면 해당없음 — 첫 과제 기간, 다 냈으면 완료).
+ * 옛 최종 평가회 카드는 중간 평가회 날짜를 보던 잘못이 있어 최종 평가회 출석으로 고쳐 보인다.
+ */
+function PracticeCards({ courseId, p, homework }: { courseId: string; p: PracticeRoom; homework: Assessment[] }) {
+  const meeting = (title: string, m: PracticeMeeting) => <PracticeCardBox key={title} title={title} badge={m.attended ? "출석" : "미출석"} info={meetingInfo(m)} />;
+  const journalBadge = p.journalDone ? "완료" : !p.journalStatus || p.journalStatus === "미제출" ? "미참여" : p.journalStatus;
+  const firstHw = homework[0];
+  const hwDone = homework.length > 0 && homework.every((a) => a.status === "참여 완료");
+  const nextHw = homework.find((a) => a.status !== "참여 완료") ?? firstHw;
+  return (
+    <section className="cr-section">
+      <h3 className="cr-section-title">실습</h3>
+      <div className="cr-evals">
+        {meeting("OT 출석", p.ot)}
+        {p.social && meeting("중간 평가회", p.mid)}
+        {p.social && meeting("최종 평가회", p.final)}
+        <PracticeCardBox title="현장방문평가" badge={p.siteScore !== null && p.siteScore > 0 ? "완료" : "미채점"} info={`점수 ${scoreText(p.siteScore)}`} />
+        <PracticeCardBox
+          title="실습일지"
+          badge={journalBadge}
+          info={`점수 ${p.journalDone && p.journalScore !== null ? `${Math.round(p.journalScore * 10) / 10}점` : "미채점"}`}
+          action={
+            <PopupButton href={`/popup/practice-documents/${courseId}/journal`} className={`ds-btn ds-btn--sm ${p.journalDone ? "ds-btn--secondary" : "ds-btn--primary"}`}>
+              {p.journalDone ? "완료" : "응시하기"}
+            </PopupButton>
+          }
+        />
+        <PracticeCardBox title="실습평가" badge={p.evalScore !== null && p.evalScore > 0 ? "완료" : "미채점"} info={`점수 ${scoreText(p.evalScore)}`} />
+        {!p.social &&
+          (p.homeworkWeight <= 0 || !firstHw ? (
+            <PracticeCardBox title="과제" badge="해당없음" info="-" />
+          ) : (
+            <PracticeCardBox
+              title="과제"
+              badge={hwDone ? "완료" : "미참여"}
+              info={`${firstHw.start} ~ ${firstHw.end}`}
+              action={
+                <PopupButton href={`/popup/assessments/${courseId}/assignment?a=${nextHw.id}`} className={`ds-btn ds-btn--sm ${hwDone ? "ds-btn--secondary" : "ds-btn--primary"}`}>
+                  {hwDone ? "완료" : "응시하기"}
+                </PopupButton>
+              }
+            />
+          ))}
+      </div>
+    </section>
+  );
+}
+
 /**
  * 과목 강의실. mode="review" 는 종료된 과목 복습 (강의만, 평가 없음).
  * 데이터는 src/lib/classroom.ts (로그인한 회원 자신의 수강 — DB 가 없으면 샘플).
@@ -39,14 +110,16 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
   // 같은 IP 막기 · 등록 기기 확인 (DB 009 · 032) — 내 수강인지 본 뒤에
   const member = isDbConfigured() ? await getCurrentMember() : null;
   const gate = member ? await checkPcGate(member.memberId) : "ok";
-  if (gate !== "ok") {
+  // 강의실 들어가기 (옛 stdList.asp goStd · stdView.asp · stdPraView.asp · stdFinList.asp 복습하기 — src/lib/roomGate.ts): 목록 버튼만이 아니라 여기서도 막는다
+  const roomBlocked = attendSummary !== null ? (mode === "review" ? course.reviewBlocked : course.entryBlocked) : undefined;
+  if (gate !== "ok" || roomBlocked) {
     return (
       <main className="wrapper">
         <div className="container cr-page">
           <Link href={mode === "review" ? "/my-classroom/finished" : "/my-classroom"} className="cr-back">
             ← 과목 목록
           </Link>
-          <PcGateNotice gate={gate} />
+          {gate !== "ok" ? <PcGateNotice gate={gate} /> : <RoomGateNotice message={roomBlocked ?? ""} courseId={course.id} />}
         </div>
       </main>
     );
@@ -60,6 +133,8 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
     { label: "강의계획서", icon: `${SW_ICON}/course-book.png`, href: `/popup/syllabus/${course.id}` },
     { label: "성적 보기", icon: `${CB_ICON}/cb-icon-aplus.png`, href: `/popup/grade/${course.id}` },
     { label: "강의 평가", icon: `${SW_ICON}/apply-form.png`, href: `/popup/survey/${course.id}` },
+    // 실습 과목은 옛 실습 강의실처럼 「사전서류」 바로가기
+    ...(course.isPractice && isDbRoom ? [{ label: "사전 서류", icon: `${SW_ICON}/doc-stack.png`, href: `/popup/practice-documents/${course.id}` }] : []),
   ];
 
   return (
@@ -140,6 +215,10 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
             )}
           </div>
         </section>
+
+        {!isReview && course.practice && (
+          <PracticeCards courseId={course.id} p={course.practice} homework={assessments.filter((a) => a.type === "assignment")} />
+        )}
 
         {!isReview && (
           <section className="cr-section">

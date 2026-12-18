@@ -6,12 +6,14 @@ import { getRegisterData } from "@/lib/courses";
 export const metadata: Metadata = { title: "수강신청" };
 
 /** 수강신청 — 학기 · 과목은 LMS 「학사일정 관리 · 차수 관리 · 과목 관리」(DB). DB 를 쓸 수 없으면 샘플 */
-export default async function CourseRegisterPage() {
-  const data = await getRegisterData();
+export default async function CourseRegisterPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const [data, sp] = await Promise.all([getRegisterData(), searchParams]);
+  // ?t=학기 번호 — 메인 「수강신청 받는 학기」 줄이 그 학기 탭으로 보낸다
+  const t = typeof sp.t === "string" && /^\d{1,9}$/.test(sp.t) ? `semester-${sp.t}` : undefined;
   return (
     <>
       <MobilePageBanner name="register" text="수강신청" />
-      <RegisterContent data={data} />
+      <RegisterContent data={data} initialSemester={t} />
     </>
   );
 }

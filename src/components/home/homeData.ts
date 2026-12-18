@@ -54,6 +54,19 @@ export interface RecruitingTerm {
   studyPeriod: string;
   /** 수강신청 마감 (모바일 카운트다운) — ISO, 한국 시각 */
   applyDeadline: string;
+  /** 지금 수강신청을 받는 학기 (옛 main.asp 「main-lect-list」 — 받는 학기 5개까지, 개강 D-day · 개강일 · 학기 · 신청 기간 · 수강신청) */
+  openTerms?: OpenTermItem[];
+}
+
+export interface OpenTermItem {
+  semesterId: number;
+  name: string;
+  /** 개강일 YYYY-MM-DD (D-day 는 화면에서 한국 날짜로 센다) */
+  studyStart: string;
+  /** 11월 12일 */
+  openingDate: string;
+  /** 2026.10.15 ~ 2026.11.11 */
+  applyPeriod: string;
 }
 
 /** DB 를 쓸 수 없을 때의 모집 정보 (코드 값 — 실제 사이트 수강신청 화면 2026-11 기준) */

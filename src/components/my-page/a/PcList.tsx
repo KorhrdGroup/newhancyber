@@ -22,6 +22,8 @@ export default function PcList({ pcs, max, readOnly = false }: { pcs: PcItem[]; 
   const router = useRouter();
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirming, setConfirming] = useState<number | null>(null);
+  // 개인정보 수집 · 이용 동의 (옛 user/stdMng/pcList.asp — 동의해야 「나의 학습 PC 등록하기」)
+  const [agreed, setAgreed] = useState(false);
   const [pending, startTransition] = useTransition();
   /** 처리 결과 문구 — 삭제 · 등록 뒤 초점을 여기로 (누른 버튼이 사라지거나 바뀌어서) */
   const messageRef = useRef<HTMLParagraphElement>(null);
@@ -142,8 +144,45 @@ export default function PcList({ pcs, max, readOnly = false }: { pcs: PcItem[]; 
       {!currentRegistered && (
         <>
           {full && <p className="pp-note ds-mt-8">기기는 {max}대까지 등록할 수 있어요. 지금 쓰는 기기를 등록하려면 쓰지 않는 기기를 먼저 삭제해 주세요.</p>}
+          <div className="pp-box ds-mt-16">
+            <h3 className="pp-box-title">개인정보 수집·이용 동의서</h3>
+            <table className="ds-table ds-table--info">
+              <tbody>
+                <tr>
+                  <th scope="row">수집하는 개인정보 항목</th>
+                  <td>아이디, 접속 주소, IP 주소</td>
+                </tr>
+                <tr>
+                  <th scope="row">개인정보의 수집, 이용 목적</th>
+                  <td>학습자 PC 등록</td>
+                </tr>
+                <tr>
+                  <th scope="row">개인정보의 보유 및 이용 기간</th>
+                  <td>5년(수집 근거 : 학점인정 등에 관한 법률 시행령)</td>
+                </tr>
+              </tbody>
+            </table>
+            <p className="pp-note ds-mt-8">
+              ※ 위의 개인정보 수집·이용에 대한 동의를 거부할 권리가 있습니다. 그러나 동의를 거부할 시 PC 등록 및 수강을 할 수 없습니다.
+            </p>
+            <label className="ds-check ds-mt-8">
+              <input type="checkbox" checked={agreed} disabled={readOnly} onChange={(e) => setAgreed(e.target.checked)} />
+              <span>위 사항을 모두 숙지하였으며, 유의 사항에 동의합니다.</span>
+            </label>
+          </div>
           <div className="pp-actions">
-            <button type="button" className="ds-btn ds-btn--primary ds-btn--lg" onClick={() => run(registerThisPc)} disabled={readOnly || pending || full}>
+            <button
+              type="button"
+              className="ds-btn ds-btn--primary ds-btn--lg"
+              onClick={() => {
+                if (!agreed) {
+                  setMessage({ ok: false, text: "유의 사항에 동의해 주세요." });
+                  return;
+                }
+                run(() => registerThisPc(true));
+              }}
+              disabled={readOnly || pending || full}
+            >
               {pending ? "처리 중…" : "지금 쓰는 기기 등록하기"}
             </button>
           </div>

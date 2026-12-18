@@ -16,7 +16,8 @@ export type PublicBoard = (typeof PUBLIC_BOARDS)[number];
 export const isPublicBoard = (v: unknown): v is PublicBoard => (PUBLIC_BOARDS as readonly unknown[]).includes(v);
 
 /** 첨부를 받을 수 있는 게시판 — 관리자 boards.ts 에서 files: true 인 공개 게시판 (FAQ · 수강 후기 · 1:1 문의는 첨부 없음) */
-const FILE_BOARDS = ["notice", "academic_schedule", "practice_notice", "data_room", "scholarship_review"] as const;
+// review — 수강 후기 첨부 1개 (옛 user/bbs/bbsIn.asp 파일 칸, 12/18)
+const FILE_BOARDS = ["notice", "academic_schedule", "practice_notice", "data_room", "scholarship_review", "review"] as const;
 const FILE_BOARDS_SQL = FILE_BOARDS.map((b) => `N'${b}'`).join(", ");
 
 /** 글쓴이 — 회원 이름(가리기 전) · 과목 이름(수강 후기) 을 붙이는 JOIN */
@@ -29,8 +30,9 @@ export const NOTICE_CATEGORY_VALUES = ["교육원", "자격증", "학점은행�
 
 export const BOARD_PAGE_SIZE = 10;
 
-export type SearchScope = "title" | "content" | "all";
-export const isSearchScope = (v: unknown): v is SearchScope => v === "title" || v === "content" || v === "all";
+/** author — 등록자 (옛 bbs/bbsList.asp sch_reg_id: 관리자 이름 또는 회원 이름에 검색어가 들어간 글) */
+export type SearchScope = "title" | "content" | "all" | "author";
+export const isSearchScope = (v: unknown): v is SearchScope => v === "title" || v === "content" || v === "all" || v === "author";
 
 export interface BoardListFilter {
   board: PublicBoard;
@@ -87,7 +89,10 @@ export async function listBoardPosts(f: BoardListFilter): Promise<{ rows: BoardL
       AND (@prefix IS NULL OR p.title LIKE @prefix)
       AND (@q IS NULL
            OR (@scope IN (N'title', N'all') AND p.title LIKE @q)
-           OR (@scope IN (N'content', N'all') AND p.content LIKE @q))`;
+           OR (@scope IN (N'content', N'all') AND p.content LIKE @q)
+           OR (@scope = N'author' AND (
+                EXISTS (SELECT 1 FROM dbo.members am WHERE p.author_type = N'member' AND am.member_id = p.author_id AND am.name LIKE @q)
+                OR EXISTS (SELECT 1 FROM dbo.admins aa WHERE p.author_type = N'admin' AND aa.admin_id = p.author_id AND aa.name LIKE @q))))`;
   const [rows, count] = await Promise.all([
     req().query<BoardListRow>(`
       SELECT p.post_id AS postId, p.title, p.category, p.is_pinned AS isPinned, p.created_at AS createdAt,
@@ -200,6 +205,19 @@ export function imageTypeOf(data: Buffer): "image/jpeg" | "image/png" | null {
   return null;
 }
 
+/** 메인 장학후기 사진 줄 — 썸네일이 있는 장학후기 최근 count 개 (옛 main.asp 「top 10 … 006011」, 썸네일은 가장 최근 것) */
+export async function latestScholarshipSlides(count: number): Promise<{ postId: number; title: string; thumbFileId: number }[]> {
+  const pool = await getPool();
+  const r = await pool.request().input("count", sql.Int, count).query<{ postId: number; title: string; thumbFileId: number }>(`
+    SELECT TOP (@count) p.post_id AS postId, p.title, t.file_id AS thumbFileId
+    FROM dbo.board_posts p
+    CROSS APPLY (SELECT TOP 1 f.file_id FROM dbo.board_post_files f
+                 WHERE f.post_id = p.post_id AND f.is_deleted = 0 AND f.kind = N'썸네일' ORDER BY f.file_id DESC) t
+    WHERE p.board_code = N'scholarship_review' AND p.is_deleted = 0
+    ORDER BY p.post_id DESC`);
+  return r.recordset;
+}
+
 /** 장학후기 썸네일 — 지우지 않은 장학후기 글의 지우지 않은 썸네일만 */
 export async function getScholarshipThumb(fileId: number): Promise<{ data: Buffer } | null> {
   const pool = await getPool();
@@ -267,9 +285,17 @@ export const INQUIRY_NOTICE_MAX = 20;
  * 옛 사이트 bbsList.asp 와 같다 — 1:1 문의는 자기 글만, 관리자 「공지」 글은 로그인한 모든 회원에게.
  * (관리자 게시판 관리가 1:1 문의에 쓰는 글은 늘 상단 고정이다 — 고정하지 않은 관리자 글은 아무에게도 안 보인다)
  */
-export async function listMemberInquiries(memberId: number): Promise<InquiryRow[]> {
+/** search — 옛 questionList.asp 「제목 · 내용」 검색 (둘 다 주면 둘 다 맞는 글, 공지도 같이 거른다) */
+export async function listMemberInquiries(memberId: number, search: { title?: string; content?: string } = {}): Promise<InquiryRow[]> {
   const pool = await getPool();
-  const r = await pool.request().input("member", sql.Int, memberId).input("max", sql.Int, INQUIRY_LIST_MAX).input("notices", sql.Int, INQUIRY_NOTICE_MAX).query<InquiryRow>(`
+  const r = await pool
+    .request()
+    .input("member", sql.Int, memberId)
+    .input("max", sql.Int, INQUIRY_LIST_MAX)
+    .input("notices", sql.Int, INQUIRY_NOTICE_MAX)
+    .input("qt", sql.NVarChar(100), search.title || null)
+    .input("qc", sql.NVarChar(100), search.content || null)
+    .query<InquiryRow>(`
     SELECT x.postId, x.title, x.content, x.createdAt, x.answerContent, x.answeredAt, x.answerTitle,
       x.fileId, x.fileName, x.answerFileId, x.answerFileName, x.isNotice, x.pinned
     FROM (
@@ -280,6 +306,7 @@ export async function listMemberInquiries(memberId: number): Promise<InquiryRow[
         CAST(1 AS BIT) AS isNotice, p.is_pinned AS pinned
       FROM dbo.board_posts p
       WHERE p.board_code = N'qna' AND p.is_deleted = 0 AND p.author_type = N'admin' AND p.is_pinned = 1
+        AND (@qt IS NULL OR CHARINDEX(@qt, p.title) > 0) AND (@qc IS NULL OR CHARINDEX(@qc, p.content) > 0)
       ORDER BY p.post_id DESC
     ) x
     UNION ALL
@@ -291,6 +318,7 @@ export async function listMemberInquiries(memberId: number): Promise<InquiryRow[
         CAST(0 AS BIT) AS isNotice, p.is_pinned AS pinned
       FROM dbo.board_posts p ${QNA_FILE_APPLY}
       WHERE p.board_code = N'qna' AND p.is_deleted = 0 AND p.author_type = N'member' AND p.author_id = @member
+        AND (@qt IS NULL OR CHARINDEX(@qt, p.title) > 0) AND (@qc IS NULL OR CHARINDEX(@qc, p.content) > 0)
       ORDER BY p.is_pinned DESC, p.post_id DESC
     ) y
     ORDER BY isNotice DESC, pinned DESC, postId DESC`);

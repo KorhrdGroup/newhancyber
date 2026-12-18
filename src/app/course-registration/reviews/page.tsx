@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { BEST_COUNT, REVIEWS_HREF, reviewHref } from "@/components/course-registration/reviewData";
 import MobilePageBanner from "@/components/layout/MobilePageBanner";
+import PopupButton from "@/components/my-classroom/PopupButton";
 import DbBoardList, { kstDate, readListParams, redirectIfPastEnd, toBoardPosts } from "@/components/learning-support/DbBoard";
 import type { BoardPost } from "@/components/learning-support/boardData";
 import { loadBoardList, writerLabel } from "@/lib/publicBoards";
@@ -65,6 +66,12 @@ export default async function CourseReviewsPage({ searchParams }: { searchParams
           ]}
           dateLabel="등록일"
         />
+        {/* 옛 user/bbs/bbsReviewList.asp 「후기 작성」 — 로그인 안 했으면 창 안에서 로그인 안내 */}
+        <div className="lx-actions">
+          <PopupButton href="/popup/review/write" className="ds-btn ds-btn--primary ds-btn--lg">
+            후기 작성
+          </PopupButton>
+        </div>
       </main>
     </>
   );

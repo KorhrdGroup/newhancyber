@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import PageTabs from "@/components/common/PageTabs";
 import { formatWon, getPayments } from "@/components/my-classroom/classroomData";
 import PopupButton from "@/components/my-classroom/PopupButton";
+import ListFilter, { paramOf } from "@/components/my-page/a/ListFilter";
 import MyPageShell from "@/components/my-page/MyPageShell";
 import { isDbConfigured } from "@/lib/db/client";
 import { listMemberPayments } from "@/lib/db/payments";
@@ -25,11 +26,15 @@ const statusBadge: Record<string, string> = {
   "결제 취소": "ds-badge--neutral",
 };
 
+/** 결제 상태 고르기 (옛 payList.asp 「결제 상태」 — LMS 결제 관리와 같은 이름) */
+const PAY_STATUSES = ["입금 대기", "결제 완료", "결제 취소", "환불 접수", "환불 진행 중", "환불 완료", "부분 환불", "환불 반려"] as const;
+
 /**
  * 마이페이지 결제 내역 — 로그인한 회원의 결제(dbo.payments, LMS 「결제 관리」와 같은 표). 최근 신청 순.
  * 로그인하지 않았으면 로그인 화면으로 보냈다가 돌아온다. DB 설정이 없으면 샘플.
  */
-export default async function PaymentsPage() {
+export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const status = paramOf((await searchParams).status);
   let list: { id: string; title: string; courses: { title: string }[]; method: string; paid: number; paidAt?: string; status: string }[];
   if (isDbConfigured()) {
     const member = await getCurrentMember();
@@ -38,12 +43,17 @@ export default async function PaymentsPage() {
   } else {
     list = getPayments();
   }
+  const all = list.length;
+  if (status) list = list.filter((p) => p.status === status);
 
   return (
     <MyPageShell title="결제 내역" desc="수강료 결제와 환불 상태를 확인할 수 있어요.">
       <PageTabs items={myPagePaymentTabs} />
+      {all > 0 && (
+        <ListFilter action="/my-page/payments" fields={[{ kind: "select", name: "status", label: "결제 상태", value: status, options: PAY_STATUSES }]} />
+      )}
       {list.length === 0 ? (
-        <p className="cr-empty">결제 내역이 없어요.</p>
+        <p className="cr-empty">{all > 0 ? "고른 상태의 결제 내역이 없어요." : "결제 내역이 없어요."}</p>
       ) : (
         <table className="ds-table ds-table--stack">
           <thead>

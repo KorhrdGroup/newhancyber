@@ -62,6 +62,8 @@ export default function ExamSheet({
   const sentRef = useRef(false);
   const autoSend = useRef<(() => void) | undefined>(undefined);
   const [askConfirm, setAskConfirm] = useState(false);
+  /** 안 푼 문항 안내 (제출을 눌렀을 때) */
+  const [missing, setMissing] = useState<string | null>(null);
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
   const [isSending, startSending] = useTransition();
   const router = useRouter();
@@ -169,6 +171,18 @@ export default function ExamSheet({
 
   // 확인 창(confirm) 대신 버튼을 한 번 더 누르게 한다 — 앱 안 브라우저는 확인 창을 막기도 한다
   const submit = () => {
+    // 안 푼 문항이 있으면 내지 않는다 — 옛 midParser.asp · quizParser.asp goSubmit: 객관식 먼저 「n번 정답을 선택해 주세요.」,
+    // 그다음 글 문항 「n번 정답을 입력해 주세요.」 로 알리고 그 문항으로 옮겨 간다(알림 창 대신 화면 안). 시간이 다 돼 자동으로 낼 때는 묻지 않는다.
+    const miss = questions.find((q) => q.options.length > 0 && !isAnswered(q)) ?? questions.find((q) => q.options.length === 0 && !isAnswered(q));
+    if (miss) {
+      setAskConfirm(false);
+      setMissing(`${miss.no}번 정답을 ${miss.options.length > 0 ? "선택" : "입력"}해 주세요.`);
+      const box = document.getElementById(`q-${miss.no}`);
+      box?.scrollIntoView({ behavior: "smooth", block: "center" });
+      box?.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea")?.focus({ preventScroll: true });
+      return;
+    }
+    setMissing(null);
     if (!askConfirm) {
       setAskConfirm(true);
       return;
@@ -291,6 +305,11 @@ export default function ExamSheet({
         {timeUp && (
           <p className="ds-text-danger" role="alert">
             시험 시간이 끝나 답안을 제출하고 있어요.
+          </p>
+        )}
+        {missing && !askConfirm && (
+          <p className="ds-text-danger" role="alert">
+            {missing}
           </p>
         )}
         {askConfirm && (

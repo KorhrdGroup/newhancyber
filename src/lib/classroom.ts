@@ -18,6 +18,7 @@ import {
 import { finalizeExpiredExams, readLearnerAssessment, type LearnerAssessment } from "./db/assessments";
 import {
   readAssessments,
+  readClassAvgProgress,
   readConfirmedGrade,
   readEnrollments,
   readReferenceFileId,
@@ -28,11 +29,12 @@ import {
 } from "./db/classroom";
 import { readLessonSummaries } from "./db/lessons";
 import { readAppealWindow, readExamResultHead, readExamResultQuestions, RESULT_KINDS, type AppealWindow, type ExamResultHead, type ExamResultQuestion } from "./db/examResult";
-import { readCourseSurvey, surveyGatesGrade, type CourseSurvey } from "./db/surveys";
+import { readCourseSurvey, readMySurveyAnswers, surveyGatesGrade, type CourseSurvey, type MySurveyAnswer } from "./db/surveys";
 import { isDbConfigured } from "./db/client";
 import { getCurrentMember, isAdminViewing } from "./memberAuth";
 import { weekEnded } from "./weeks";
 import { appealRange } from "./annualSchedule";
+import { reviewBlocked, studyBlocked } from "./roomGate";
 
 /**
  * 나의 강의실 화면 데이터 — 로그인한 회원의 수강(Azure DB)을 화면 모양(classroomData.ts 의 타입)으로. DB 설정이 없으면 샘플.
@@ -103,6 +105,27 @@ function practiceSchedule(
   return rows.filter((r): r is [string, string] => r[1] !== null).map(([label, value]) => ({ label, value }));
 }
 
+/** 실습 강의실 카드 (옛 stdPraView.asp) — 출석은 출석 표시 또는 출석 날짜(옛 pra_*_date)가 있으면 */
+function practiceRoom(e: EnrollmentRow): Course["practice"] {
+  const meeting = (attended: boolean | null, date: string | null, at: string | null) => ({
+    attended: attended === true || date !== null,
+    date: date ?? undefined,
+    at: at ?? undefined,
+  });
+  return {
+    social: e.practiceType === "사회복지",
+    ot: meeting(e.otAttended, e.otDate, e.practiceOtAt),
+    mid: meeting(e.midAttended, e.midDate, e.practiceMidEvalAt),
+    final: meeting(e.finalAttended, e.finalDate, e.practiceFinalEvalAt),
+    siteScore: e.siteScore,
+    evalScore: e.evalScore,
+    journalDone: e.journalStatus === "완료",
+    journalScore: e.journalScore,
+    journalStatus: e.journalStatus,
+    homeworkWeight: e.wHomework ?? 0,
+  };
+}
+
 function toCourse(e: EnrollmentRow): Course {
   const finished = e.status === "수료" || e.status === "미수료";
   return {
@@ -113,10 +136,17 @@ function toCourse(e: EnrollmentRow): Course {
     // 화면 배지 — DB 에는 전공구분 칸이 없어 실습 · 카테고리 이름으로
     category: (e.isPractice ? "실습" : (e.category ?? "교양")) as Course["category"],
     credit: e.credit,
-    instructor: e.teacherName ?? "-",
+    // 반이 배정되지 않았으면 옛 목록처럼 「반 미배정」 (stdList.asp — cls_div_idx 가 비면)
+    instructor: e.hasDivision ? (e.teacherName ?? "-") : "반 미배정",
     studyStart: e.studyStart,
     studyEnd: e.studyEnd,
+    reviewStart: e.reviewStart ?? undefined,
     reviewEnd: e.reviewEnd ?? undefined,
+    entryBlocked: studyBlocked(e, { allowRetest: true }) ?? undefined,
+    reviewBlocked: reviewBlocked(e) ?? undefined,
+    preDocsComplete: e.preDocsComplete,
+    hasDivision: e.hasDivision,
+    practice: e.isPractice ? practiceRoom(e) : undefined,
     progress: Math.max(0, Math.min(100, Math.round(e.progress))),
     creditRecognition: e.creditApplyDate ? `${e.creditApplyDate} 신청` : "-",
     degreeTiming: e.degreeApplyDate ? `${e.degreeApplyDate} 신청` : "-",
@@ -144,6 +174,8 @@ function toAssessment(a: AssessmentRow): Assessment {
     status: done ? "참여 완료" : a.phase === "before" ? "기간 전" : a.phase === "closed" ? "기간 종료" : "참여 전",
     score: a.score ?? undefined,
     maxScore: a.maxScore,
+    takenOn: a.submissionStatus && a.submissionStatus !== "응시 중" ? (a.takenOn ?? undefined) : undefined,
+    gradedOn: a.gradedOn ?? undefined,
   };
 }
 
@@ -154,16 +186,112 @@ async function requireMember(next: string) {
   return member;
 }
 
-export async function getMyOngoingCourses(): Promise<Course[]> {
-  if (!isDbConfigured()) return getOngoingCourses();
-  const member = await requireMember("/my-classroom");
-  return (await readEnrollments(member.memberId)).filter((e) => e.status === "수강 대기" || e.status === "수강 중").map(toCourse);
+/** 나의 강의실 목록 검색 (주소 ?s=학기 번호 · q=과목명 · st=수강 상태 · sd · ed=수강 기간 시작 · 끝 YYYY-MM-DD) */
+export interface CourseListFilter {
+  s?: string;
+  q?: string;
+  st?: string;
+  sd?: string;
+  ed?: string;
 }
 
-export async function getMyFinishedCourses(): Promise<Course[]> {
-  if (!isDbConfigured()) return getFinishedCourses();
+export interface CourseListTab {
+  semesterId: number;
+  label: string;
+}
+
+export interface CourseList {
+  /** 고른 학기 탭 · 검색에 맞는 과목 */
+  courses: Course[];
+  /** 학기 탭 (옛 stdList.asp · stdFinList.asp — 「2026년도 2학기 4차」, 이른 학기부터) */
+  tabs: CourseListTab[];
+  activeTab: number | null;
+  /** 탭 · 검색과 상관없이 이 목록의 모든 과목 (위 요약 숫자) */
+  all: Course[];
+}
+
+/** 진행 중 목록의 수강 상태 고르기 · 종료 목록의 수료 여부 고르기 (옛 sch_std_stat) */
+export const ONGOING_STATUSES = ["수강 대기", "수강 중"] as const;
+export const FINISHED_STATUSES = ["미수료", "수료"] as const;
+
+const YMD = /^\d{4}-\d{2}-\d{2}$/;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+
+/** 주소 검색 값 → 거르기 (모르는 값은 버린다) */
+export function parseCourseListFilter(sp: Record<string, string | string[] | undefined>): CourseListFilter {
+  const pick = (k: string) => one(sp[k]).trim();
+  return {
+    s: /^\d{1,9}$/.test(pick("s")) ? pick("s") : undefined,
+    q: pick("q").slice(0, 100) || undefined,
+    st: pick("st") || undefined,
+    sd: YMD.test(pick("sd")) ? pick("sd") : undefined,
+    ed: YMD.test(pick("ed")) ? pick("ed") : undefined,
+  };
+}
+
+/** 학기 탭 — 그 목록에 든 수강의 학기, 이른 학기부터 (옛 seme_yy · seme_num · lect_cls_num 오름차순) */
+function semesterTabs(rows: EnrollmentRow[]): CourseListTab[] {
+  const seen = new Map<number, { label: string; start: string }>();
+  for (const e of rows) if (!seen.has(e.semesterId)) seen.set(e.semesterId, { label: e.semester, start: e.studyStartYmd });
+  return [...seen.entries()]
+    .sort(([a, x], [b, y]) => x.start.localeCompare(y.start) || a - b)
+    .map(([semesterId, x]) => ({ semesterId, label: x.label }));
+}
+
+/** keep = 이 목록에 드는 수강(위 요약 숫자도 이것으로), search = 검색 칸 거르기(날짜 등 — 요약 숫자에는 안 씀) */
+function courseList(
+  rows: EnrollmentRow[],
+  filter: CourseListFilter,
+  statuses: readonly string[],
+  keep: (e: EnrollmentRow) => boolean,
+  search: (e: EnrollmentRow) => boolean = () => true,
+): CourseList {
+  const tabs = semesterTabs(rows);
+  // 탭을 고르지 않았거나 없는 학기면 첫 탭 (옛 tab_idx 기본 0)
+  const activeTab = tabs.find((t) => String(t.semesterId) === filter.s)?.semesterId ?? tabs[0]?.semesterId ?? null;
+  const q = filter.q?.toLowerCase();
+  const st = filter.st && statuses.includes(filter.st) ? filter.st : undefined;
+  const courses = rows
+    .filter((e) => e.semesterId === activeTab && keep(e) && search(e))
+    .filter((e) => !q || e.courseName.toLowerCase().includes(q))
+    .filter((e) => !st || e.status === st)
+    .map(toCourse);
+  return { courses, tabs, activeTab, all: rows.filter(keep).map(toCourse) };
+}
+
+/**
+ * 진행 중인 과목 — 옛 user/stdMng/stdList.asp: 학기 수강 기간이 아직 안 끝난 학기를 탭으로, 그 학기의 수강 대기 · 수강 중.
+ * 검색: 과목명(포함) · 수강 상태 · 수강 기간(시작 · 끝 날짜가 그 날과 같은 학기 — 옛 검색과 같이 같은 날만).
+ */
+export async function getMyOngoingCourses(filter: CourseListFilter = {}): Promise<CourseList> {
+  if (!isDbConfigured()) {
+    const courses = getOngoingCourses();
+    return { courses, tabs: [], activeTab: null, all: courses };
+  }
+  const member = await requireMember("/my-classroom");
+  // 수강 기간이 끝났어도 마감 전 추가 시험이 있으면 진행 중에 남긴다 (그 강의실에서 응시)
+  const rows = (await readEnrollments(member.memberId)).filter((e) => !e.studyEnded || e.retestOpen);
+  return courseList(
+    rows,
+    filter,
+    ONGOING_STATUSES,
+    (e) => e.status === "수강 대기" || e.status === "수강 중",
+    (e) => (!filter.sd || e.studyStartYmd === filter.sd) && (!filter.ed || e.studyEndYmd === filter.ed),
+  );
+}
+
+/**
+ * 종료된 과목 — 옛 user/stdMng/stdFinList.asp: 학기 수강 기간이 끝난 학기를 탭으로, 수강 취소를 뺀 모든 수강(수강 중이면 「학습 종료」).
+ * 검색: 과목명(포함) · 수료 여부(미수료 · 수료). 옛 화면의 복습 기간 날짜 칸은 검색에 쓰이지 않아(옛 SQL 이 다른 칸을 봄) 만들지 않았다.
+ */
+export async function getMyFinishedCourses(filter: CourseListFilter = {}): Promise<CourseList> {
+  if (!isDbConfigured()) {
+    const courses = getFinishedCourses();
+    return { courses, tabs: [], activeTab: null, all: courses };
+  }
   const member = await requireMember("/my-classroom/finished");
-  return (await readEnrollments(member.memberId)).filter((e) => e.status === "수료" || e.status === "미수료").map(toCourse);
+  const rows = (await readEnrollments(member.memberId)).filter((e) => e.studyEnded);
+  return courseList(rows, filter, FINISHED_STATUSES, () => true);
 }
 
 /** 과목 강의실 — 그 회원의 수강이 아니면 404 */
@@ -277,14 +405,18 @@ const classIdOf = (courseId: string) => {
   return classId;
 };
 
-/** 강의 평가 팝업 — 로그인한 회원 자신의 수강이 아니면 404. DB 설정이 없으면 null (샘플) */
-export async function getMyCourseSurvey(courseId: string, next: string): Promise<CourseSurvey | null> {
+/**
+ * 강의 평가 팝업 — 로그인한 회원 자신의 수강이 아니면 404. DB 설정이 없으면 null (샘플).
+ * 이미 응답했으면 내 답(myAnswers)도 — 옛 survRs.asp 「내 응답 보기」 (그 회원 · 그 수강의 응답만)
+ */
+export async function getMyCourseSurvey(courseId: string, next: string): Promise<(CourseSurvey & { myAnswers: MySurveyAnswer[] | null }) | null> {
   if (!isDbConfigured()) return null;
   const classId = classIdOf(courseId);
   const member = await requireMember(next);
   const s = await readCourseSurvey(member.memberId, classId);
   if (!s) notFound();
-  return s;
+  const myAnswers = s.respondedAt && s.surveyId !== null ? await readMySurveyAnswers(member.memberId, s.surveyId, s.enrollmentId) : null;
+  return { ...s, myAnswers };
 }
 
 export interface MyGrade {
@@ -297,6 +429,10 @@ export interface MyGrade {
   attend: AttendSummary;
   /** 채점이 끝난 평가 (최종 성적 전) */
   scored: Assessment[];
+  /** 차수의 모든 평가 — 응시일 · 채점일 · 점수 (옛 gradeResult.asp 「성적」 표: 미응시 「-」, 채점 전 「미채점」) */
+  rows: Assessment[];
+  /** 학습자 평균 진도 (옛 gradeResult.asp avg_prog — 같은 차수 반 배정 수강 · 수강 중 · 미수료 · 수료, 소수 한 자리) */
+  avgProgress: number | null;
   /** 학기 이의신청 기간 — 안이면 채점 끝난 시험 · 퀴즈의 「답안 보기」(정답 · 해설)를 연다 (옛 gradeResult.asp) */
   appeal: AppealWindow | null;
   /** 「답안 보기」를 열 평가 번호 — 시험 · 퀴즈 · 채점 완료 · 마감 지남 · 이의신청 기간 안 */
@@ -358,11 +494,12 @@ export async function getMyGrade(courseId: string): Promise<MyGrade | null> {
   const [e] = await readEnrollments(member.memberId, classId);
   if (!e) notFound();
   await settleExams(member.memberId, classId);
-  const [survey, rows, conf, appeal] = await Promise.all([
+  const [survey, rows, conf, appeal, avgProgress] = await Promise.all([
     readCourseSurvey(member.memberId, classId),
     readAssessments(classId, e.enrollmentId),
     readConfirmedGrade(e.enrollmentId),
     readAppealWindow(classId),
+    readClassAvgProgress(classId),
   ]);
   if (!survey) notFound();
   return {
@@ -372,6 +509,8 @@ export async function getMyGrade(courseId: string): Promise<MyGrade | null> {
     items: reflectedItems(e, conf),
     attend: { attend: e.attendCount, absent: e.absentCount, total: e.totalSessions },
     scored: rows.map(toAssessment).filter((a) => a.score !== undefined),
+    rows: rows.map(toAssessment),
+    avgProgress,
     appeal,
     resultIds: appeal?.appealOpen
       ? rows.filter((r) => RESULT_KINDS.some((k) => k === r.kind) && r.submissionStatus === "채점 완료" && r.phase === "closed").map((r) => String(r.assessmentId))

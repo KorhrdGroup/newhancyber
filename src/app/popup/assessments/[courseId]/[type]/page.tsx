@@ -8,6 +8,8 @@ import { readDiscussionList } from "@/lib/db/discussions";
 import DiscussionWriteForm from "@/components/my-classroom/popups/DiscussionWriteForm";
 import PopupShell from "@/components/my-classroom/PopupShell";
 import PcGateNotice from "@/components/my-classroom/PcGateNotice";
+import RoomGateNotice from "@/components/my-classroom/RoomGateNotice";
+import { roomBlockedFor } from "@/lib/roomGate";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate } from "@/lib/pcGate";
 import ExamSheet from "@/components/my-classroom/popups/ExamSheet";
@@ -148,6 +150,15 @@ async function DbAssessment({ la, courseId }: { la: LearnerAssessment; courseId:
     return (
       <PopupShell title={label} sub={la.courseName} footer={null}>
         <PcGateNotice gate={gate} />
+      </PopupShell>
+    );
+  }
+  // 강의실 들어가기와 같은 확인 (src/lib/roomGate.ts — 실습 사전 서류 · 반 배정 · 수강 대기 · 수강 기간)
+  const roomBlocked = member ? await roomBlockedFor(member.memberId, la.classId, "study") : null;
+  if (roomBlocked) {
+    return (
+      <PopupShell title={label} sub={la.courseName} footer={null}>
+        <RoomGateNotice message={roomBlocked} courseId={String(la.classId)} inPopup />
       </PopupShell>
     );
   }
@@ -312,11 +323,19 @@ async function DbAssessment({ la, courseId }: { la: LearnerAssessment; courseId:
             <WriteForm
               submitLabel={`${label} 제출`}
               placeholder={`${label} 내용을 적어 주세요.`}
-              db={{ classId: la.classId, assessmentId: la.assessmentId, initial: la.content ?? undefined }}
+              db={{
+                classId: la.classId,
+                assessmentId: la.assessmentId,
+                initial: la.content ?? undefined,
+                // 학습심화활동은 제목 + 내용 (옛 schDisRsIn.asp user_tit — DB 049 submissions.title)
+                withTitle: la.kind === "학습심화활동",
+                initialTitle: la.postTitle ?? undefined,
+              }}
             />
           ) : (
             <>
               <p className="pp-text">{blocked ?? "채점이 끝나 고칠 수 없어요."}</p>
+              {la.postTitle && <p className="pp-box-title ds-mt-12">{la.postTitle}</p>}
               {la.content && <p className="pp-post-body ds-mt-12">{la.content}</p>}
             </>
           )}

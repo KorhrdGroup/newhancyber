@@ -7,6 +7,8 @@ import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate } from "@/lib/pcGate";
 import PopupShell from "@/components/my-classroom/PopupShell";
 import PcGateNotice from "@/components/my-classroom/PcGateNotice";
+import RoomGateNotice from "@/components/my-classroom/RoomGateNotice";
+import { roomBlockedFor } from "@/lib/roomGate";
 import DiscussionComments from "@/components/my-classroom/popups/DiscussionComments";
 
 export const metadata: Metadata = { title: "토론 글" };
@@ -39,6 +41,15 @@ export default async function DiscussionPostPage({
     return (
       <PopupShell title="토론" sub={la.courseName} footer={null}>
         <PcGateNotice gate={gate} />
+      </PopupShell>
+    );
+  }
+  // 강의실 들어가기와 같은 확인 (src/lib/roomGate.ts)
+  const roomBlocked = await roomBlockedFor(member.memberId, la.classId, "study");
+  if (roomBlocked) {
+    return (
+      <PopupShell title="토론" sub={la.courseName} footer={null}>
+        <RoomGateNotice message={roomBlocked} courseId={String(la.classId)} inPopup />
       </PopupShell>
     );
   }

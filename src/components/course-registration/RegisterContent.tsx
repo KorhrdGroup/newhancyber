@@ -54,9 +54,12 @@ function PickedItem({ course, onRemove }: { course: Course; onRemove: () => void
  * 수강신청 (원본 register.html 본문 + 인라인 스크립트) — 디자인 시스템 표 · 탭 · 버튼.
  * 학기 · 과목은 data(LMS 학사일정 · 차수 · 과목, DB 가 없으면 샘플). 고르는 열쇠는 차수(class_id) — 장바구니 · 결제가 그대로 쓴다.
  */
-export default function RegisterContent({ data }: { data: RegisterData }) {
+export default function RegisterContent({ data, initialSemester }: { data: RegisterData; initialSemester?: string }) {
   const { semesters, categoryTabs } = data;
-  const [activeSemester, setActiveSemester] = useState(semesters[0]?.key ?? "");
+  // 메인 「수강신청」 줄에서 고른 학기 탭으로 연다 (옛 lectClsList.asp?tab_idx=) — 없는 학기면 첫 학기
+  const [activeSemester, setActiveSemester] = useState(
+    semesters.find((s) => s.key === initialSemester)?.key ?? semesters[0]?.key ?? "",
+  );
   /** 과목 구분 — 1차 탭, 그 아래 2차 탭 ("all" = 전체) */
   const [category, setCategory] = useState<string>("all");
   const [subCategory, setSubCategory] = useState<string>("all");
@@ -69,13 +72,17 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
   const [isAdding, startAdding] = useTransition();
   // 알림창(alert) 대신 장바구니 · 수강신청 버튼 위 안내 (PC 오른쪽 상자 · 휴대폰 아래 메뉴 둘 다)
   // cart: 일부라도 담겼으면 「장바구니 보기」 링크를 붙인다 (못 담은 과목이 고른 목록에 남아 다시 눌러도 같은 안내가 나오므로)
-  const [notice, setNotice] = useState<{ text: string; n: number; cart?: boolean } | null>(null);
-  const say = (text: string, cart = false) => setNotice((prev) => ({ text, n: (prev?.n ?? 0) + 1, cart }));
+  // confirm: 한 학기 8과목 · 1년 14과목을 넘음 — 「그래도 담기」를 누르면 확인한 것으로 다시 담는다 (옛 addCart 의 confirm)
+  const [notice, setNotice] = useState<{ text: string; n: number; cart?: boolean; confirm?: boolean } | null>(null);
+  const say = (text: string, cart = false, confirm = false) => setNotice((prev) => ({ text, n: (prev?.n ?? 0) + 1, cart, confirm }));
+  /** 과목명 검색 (옛 lectClsList.asp schClsByLectNm — 지금 고른 구분 탭 안에서) */
+  const [keyword, setKeyword] = useState("");
   /**
-   * 「장바구니」 — 고른 차수를 장바구니(회원별 DB)에 담고 장바구니 화면으로. 고른 게 없으면 그냥 장바구니로 간다.
-   * 샘플(DB 없음)은 담지 않고 넘어가기만 한다.
+   * 「장바구니」 · 「수강신청」 — 고른 차수를 장바구니(회원별 DB)에 담고 장바구니 화면으로. 고른 게 없으면 그냥 장바구니로 간다.
+   * 옛 사이트도 「수강신청」은 장바구니로 갔다(goCartPage) — 결제는 장바구니에서 강의계획서를 모두 확인한 뒤에만 (DB 071).
+   * 담기 전 검사(같은 과목 · 한 학기 8과목 · 1년 14과목)는 서버가 한다. 샘플(DB 없음)은 담지 않고 넘어가기만 한다.
    */
-  const goCart = () => {
+  const goCart = (confirmed = false) => {
     const classIds = selectedCourses.map((c) => c.classId).filter((id): id is number => id !== null);
     setNotice(null);
     if (classIds.length === 0) {
@@ -83,10 +90,14 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
       return;
     }
     startAdding(async () => {
-      const result = await addToCart(classIds);
+      const result = await addToCart(classIds, confirmed);
       // 장바구니는 회원별(DB) — 로그인하고 수강신청 화면으로 돌아와 다시 담는다
       if (result.needLogin) {
         router.push(`/member/login?next=${encodeURIComponent("/course-registration/register")}`);
+        return;
+      }
+      if (result.needConfirm) {
+        say(result.message, false, true);
         return;
       }
       // 다 담았으면 조용히 넘어가고, 일부만 담았거나 못 담았으면 까닭을 알린다
@@ -100,7 +111,7 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
   };
 
   /**
-   * 「수강신청」 — 장바구니를 거치지 않고 고른 차수로 바로 결제하기 화면. 로그인 · 금액 확인은 결제하기 화면이 한다.
+   * 「수강신청」 — 옛 goCartPage 처럼 장바구니를 거친다(고른 과목을 담고 장바구니로). 고른 과목이 없으면 안내.
    * 샘플(DB 없음)은 결제하기 샘플 화면으로 넘어가기만 한다.
    */
   const goPayment = () => {
@@ -108,14 +119,38 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
       router.push("/course-registration/payment");
       return;
     }
-    const classIds = selectedCourses.map((c) => c.classId).filter((id): id is number => id !== null);
-    if (classIds.length === 0) {
+    if (selectedCourses.length === 0) {
       say("수강신청할 과목을 골라 주세요.");
       return;
     }
-    setNotice(null);
-    router.push(`/course-registration/payment?c=${classIds.join(".")}`);
+    goCart();
   };
+
+  /** 안내 줄 — 장바구니 보기 링크 · 「그래도 담기」 확인 (PC 오른쪽 상자 · 휴대폰 아래 메뉴) */
+  const noticeBody = (cls: string) =>
+    notice && (
+      <div key={notice.n} className={cls} role="alert">
+        <p>
+          {notice.text}
+          {notice.cart && (
+            <>
+              {" "}
+              <Link href="/course-registration/cart">장바구니 보기</Link>
+            </>
+          )}
+        </p>
+        {notice.confirm && (
+          <span className="rg-card-btns ds-mt-8">
+            <button type="button" className="ds-btn ds-btn--primary ds-btn--sm" disabled={isAdding} onClick={() => goCart(true)}>
+              그래도 담기
+            </button>
+            <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm" disabled={isAdding} onClick={() => setNotice(null)}>
+              취소
+            </button>
+          </span>
+        )}
+      </div>
+    );
 
   // 이 학기에 열리는 과목 (샘플은 모든 학기 "*")
   const semesterCourses = data.courses.filter((c) => c.semesterKey === "*" || c.semesterKey === activeSemester);
@@ -126,7 +161,9 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
   );
   /** 과목이 지금 고른 탭에 드는 줄 */
   const pathsHere = (course: Course) => course.categories.filter((p) => p.top === category && (subCategory === "all" || p.sub === subCategory));
-  const filteredCourses = category === "all" ? semesterCourses : semesterCourses.filter((course) => pathsHere(course).length > 0);
+  const inCategory = category === "all" ? semesterCourses : semesterCourses.filter((course) => pathsHere(course).length > 0);
+  const needle = keyword.trim().toLowerCase();
+  const filteredCourses = needle ? inCategory.filter((course) => course.name.toLowerCase().includes(needle)) : inCategory;
   /** 전공구분 — 같은 과목도 전공마다 달라서 2차 탭을 골랐을 때 그 줄의 3차 이름만 (옛 사이트와 같음) */
   const majorTypes = (course: Course) =>
     subCategory === "all" ? course.majorType : [...new Set(pathsHere(course).flatMap((p) => (p.badge ? [p.badge] : [])))];
@@ -299,6 +336,18 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                   ariaLabel="전공"
                 />
               )}
+              {/* 과목명 검색 — 옛 lectClsList.asp 과목명 검색(지금 고른 구분 안에서, 입력하면 바로 거름) */}
+              <div className="rg-search" role="search">
+                <input
+                  type="search"
+                  className="ds-input"
+                  placeholder="과목명을 입력하세요"
+                  aria-label="과목명 검색"
+                  maxLength={50}
+                  value={keyword}
+                  onChange={(e) => setKeyword(e.target.value)}
+                />
+              </div>
             </div>
 
             <div className="ex-pay rg-layout">
@@ -329,7 +378,7 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                     {filteredCourses.length === 0 && (
                       <tr>
                         <td colSpan={7} className="ex-empty">
-                          이 차수에 열린 과목이 없어요.
+                          {needle ? "찾는 과목이 없어요." : "이 차수에 열린 과목이 없어요."}
                         </td>
                       </tr>
                     )}
@@ -377,7 +426,7 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
 
                 {/* 휴대폰 과목 카드 */}
                 <ul className="rg-cards">
-                  {filteredCourses.length === 0 && <li className="ex-empty">이 차수에 열린 과목이 없어요.</li>}
+                  {filteredCourses.length === 0 && <li className="ex-empty">{needle ? "찾는 과목이 없어요." : "이 차수에 열린 과목이 없어요."}</li>}
                   {filteredCourses.map((course) => (
                     <li key={course.id} className={`rg-card${isSelected(course) ? " is-selected" : ""}`}>
                       <div className="rg-card-head">
@@ -434,20 +483,10 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
                     <strong>{formatPrice(totalPrice - discount)}원</strong>
                   </div>
                 </div>
-                {notice && (
-                  <p key={notice.n} className="ex-pay-error" role="alert">
-                    {notice.text}
-                    {notice.cart && (
-                      <>
-                        {" "}
-                        <Link href="/course-registration/cart">장바구니 보기</Link>
-                      </>
-                    )}
-                  </p>
-                )}
-                {/* 「장바구니」는 고른 차수를 담고, 「수강신청」은 고른 차수로 바로 결제하기 화면 */}
+                {noticeBody("ex-pay-error")}
+                {/* 「장바구니」 · 「수강신청」 모두 고른 차수를 담고 장바구니로 (결제는 장바구니에서 강의계획서를 확인한 뒤) */}
                 <div className="rg-side-btns">
-                  <button type="button" className="ds-btn ds-btn--secondary ds-btn--lg" onClick={goCart} disabled={isAdding}>
+                  <button type="button" className="ds-btn ds-btn--secondary ds-btn--lg" onClick={() => goCart()} disabled={isAdding}>
                     장바구니
                   </button>
                   <button type="button" className="ds-btn ds-btn--primary ds-btn--lg" onClick={goPayment} disabled={isAdding}>
@@ -479,19 +518,9 @@ export default function RegisterContent({ data }: { data: RegisterData }) {
             </div>
           </div>
         )}
-        {notice && (
-          <p key={notice.n} className="ex-pay-error rg-float-msg" role="alert">
-            {notice.text}
-            {notice.cart && (
-              <>
-                {" "}
-                <Link href="/course-registration/cart">장바구니 보기</Link>
-              </>
-            )}
-          </p>
-        )}
+        {noticeBody("ex-pay-error rg-float-msg")}
         <div className="rg-float-btns">
-          <button type="button" className="ds-btn ds-btn--secondary ds-btn--lg" onClick={goCart} disabled={isAdding}>
+          <button type="button" className="ds-btn ds-btn--secondary ds-btn--lg" onClick={() => goCart()} disabled={isAdding}>
             장바구니
           </button>
           <button type="button" className="ds-btn ds-btn--primary ds-btn--lg" onClick={goPayment} disabled={isAdding}>

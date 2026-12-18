@@ -6,6 +6,7 @@ import { trustedIp } from "@/lib/ip";
 import { recordLessonProgress } from "@/lib/db/lessons";
 import { getCurrentMember } from "@/lib/memberAuth";
 import { checkPcGate, PC_GATE_MESSAGE } from "@/lib/pcGate";
+import { roomBlockedFor } from "@/lib/roomGate";
 
 /**
  * 학습창이 15초마다 · 멈출 때 보내는 학습 기록 (src/lib/db/lessons.ts recordLessonProgress).
@@ -47,6 +48,9 @@ export async function recordProgressAction(classId: number, pageId: number, delt
     if (member.viewer) return { ok: false, stop: STOP_MESSAGE.notAllowed }; // 관리자가 보는 중 (proxy.ts 가 먼저 막는다)
     const gate = await checkPcGate(member.memberId);
     if (gate !== "ok") return { ok: false, gate: PC_GATE_MESSAGE[gate] };
+    // 강의실 들어가기와 같은 확인 (반 배정 · 실습 사전 서류 · 수강 대기 · 수강 기간 — src/lib/roomGate.ts). 막히면 기록만 멈춘다
+    const roomBlocked = await roomBlockedFor(member.memberId, c, "study");
+    if (roomBlocked) return { ok: false, stop: roomBlocked };
     const h = await headers();
     // 접속 IP · 기기 (DB 050 — 옛 PAGE_PROG.ip · s_agent): 같은 IP 막기(pcGate)와 같은 trustedIp
     const client = { ip: trustedIp(h), userAgent: h.get("user-agent") ?? "" };

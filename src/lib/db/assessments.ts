@@ -497,7 +497,7 @@ export async function submitWriting(
   classId: number,
   assessmentId: number,
   content: string,
-  /** 토론 글 제목 (DB 049) — 학습심화활동은 null */
+  /** 토론 · 학습심화활동 글 제목 (DB 049 — 옛 user_tit, 둘 다 필수) */
   title: string | null = null,
   ip: string | null = null,
 ): Promise<SubmitWritingResult> {
@@ -514,8 +514,8 @@ export async function submitWriting(
       SET XACT_ABORT ON;
       BEGIN TRANSACTION;
       ${GUARD_SQL(TEXT_WRITING_KINDS)}
-      -- 토론은 제목이 있어야 한다 (DB 049 — 옛 disRsIn 의 user_tit)
-      IF @kind = N'토론' AND NULLIF(LTRIM(RTRIM(@title)), N'') IS NULL
+      -- 토론 · 학습심화활동은 제목이 있어야 한다 (DB 049 — 옛 disRsIn · schDisRsIn 의 user_tit)
+      IF @kind IN (N'토론', N'학습심화활동') AND NULLIF(LTRIM(RTRIM(@title)), N'') IS NULL
       BEGIN ROLLBACK TRANSACTION; SELECT N'noTitle' AS result; RETURN; END
       DECLARE @status NVARCHAR(10);
       SELECT @status = status FROM dbo.submissions WITH (UPDLOCK, HOLDLOCK) WHERE assessment_id = @a AND enrollment_id = @eid AND is_retest = 0;
