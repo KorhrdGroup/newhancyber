@@ -61,7 +61,7 @@ export default async function ExamNoticePopup({
     if (roomBlocked) {
       return (
         <PopupShell title={`${la.title}${la.isRetest ? " (추가 시험)" : ""} 유의사항`} sub={la.courseName}>
-          <RoomGateNotice message={roomBlocked} courseId={String(la.classId)} inPopup />
+          <RoomGateNotice message={roomBlocked} />
         </PopupShell>
       );
     }

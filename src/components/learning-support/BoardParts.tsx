@@ -255,7 +255,8 @@ export function MobileBoardList({
         <div className={c("header-title")}>제목</div>
         {dateLabel !== null && <div className={c("header-date")}>{dateLabel}</div>}
       </div>
-      {posts.map((post, i) => (
+      {posts.map((post, i) => {
+        const row = (
         <Link key={i} href={post.href ?? "#"} className={c("item")} style={plainLink}>
           <div className={c("item-header")}>
             <div className={c("number")}>
@@ -273,7 +274,16 @@ export function MobileBoardList({
             {dateLabel !== null && <div className={c("date")}>{post.date}</div>}
           </div>
         </Link>
-      ))}
+        );
+        return post.action ? (
+          <div key={i} className="mobile-board-row">
+            {row}
+            {post.action}
+          </div>
+        ) : (
+          row
+        );
+      })}
     </div>
   );
 }

@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import MobilePageBanner from "@/components/layout/MobilePageBanner";
+import OrgApplyButton, { RememberAdSource } from "@/components/practice-support/OrgApply";
+import OrgHelp from "@/components/practice-support/OrgHelp";
 import { InfoTable, RefNotes } from "@/components/practice-support/PracticeParts";
 import { isDbConfigured } from "@/lib/db/client";
 import { getOrg } from "@/lib/db/practiceOrgs";
 import { errorSummary } from "@/lib/publicBoards";
+import { callCentersOf, getLayoutSite } from "@/lib/site";
 import "@/styles/learning-support.css";
 import "@/styles/learning-extra.css";
 
@@ -39,12 +42,15 @@ export default async function PracticeOrganizationDetailPage({ params }: { param
     );
   }
   const { org, near } = found;
+  const phone = callCentersOf((await getLayoutSite()).info).registration.phone;
 
   return (
     <>
       <MobilePageBanner name="notice-detail" text="실습기관 안내" />
       <main className="wrapper">
         <div className="container lx-page lx-page--plain po-page po-view">
+          <RememberAdSource />
+          <OrgHelp />
           <p className="po-view-cat">{org.city} · 사회복지현장실습 선정기관</p>
           <h1 className="page-title">{org.name}</h1>
 
@@ -63,18 +69,25 @@ export default async function PracticeOrganizationDetailPage({ params }: { param
                   </span>,
                 ],
               },
-              { label: "연락처", lines: [org.phone ? <a key="tel" className="po-tel" href={`tel:${org.phone.replace(/[^0-9+]/g, "")}`}>{org.phone}</a> : "-"] },
-              { label: "실습비", lines: [org.fee ?? "-"] },
               { label: "실습지도자", lines: [org.supervisors ?? "-"] },
               { label: "선정 유효기간", lines: [org.validFrom || org.validTo ? `${org.validFrom ?? ""} ~ ${org.validTo ?? ""}` : "-"] },
               { label: "선정 관리번호", lines: [org.no] },
             ]}
           />
+          <div className="po-help po-cta">
+            <p>
+              <strong>이 기관에서 실습하고 싶으신가요?</strong>
+              한평생 실습지원팀이 기관 확인부터 실습 신청까지 도와드립니다.
+            </p>
+            <OrgApplyButton org={{ no: org.no, name: org.name, city: org.city }} phone={phone} className="ds-btn ds-btn--primary ds-btn--lg">
+              이 기관으로 실습 신청하기
+            </OrgApplyButton>
+          </div>
           <RefNotes
             items={[
               `보건복지부 사회복지현장실습 선정기관 현황(기준일 ${org.baseDate})을 바탕으로 한 안내입니다.`,
               <>
-                실습 가능 여부·모집 시기·실습비는 바뀔 수 있으니 신청 전에 기관에 직접 확인해 주세요. 최신 선정 여부는{" "}
+                실습 가능 여부·모집 시기는 바뀔 수 있어, 신청하시면 실습지원팀이 기관에 확인한 뒤 안내해 드립니다. 최신 선정 여부는{" "}
                 <a href="https://www.welfare.net/lic/" target="_blank" rel="noopener noreferrer">
                   사회복지사 자격관리센터
                 </a>

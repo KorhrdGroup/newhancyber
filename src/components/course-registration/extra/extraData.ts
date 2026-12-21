@@ -25,16 +25,17 @@ export const sampleCoupons: Coupon[] = [
   { id: "none", label: "쿠폰 사용 안 함", discount: () => 0 },
 ];
 
-export type PayMethod = "card" | "transfer" | "vbank" | "voucher";
+export type PayMethod = "card" | "bank" | "vbank" | "transfer" | "voucher";
 
 export const payMethods: { key: PayMethod; label: string; guide: string }[] = [
   { key: "card", label: "신용카드", guide: "결제창에서 카드사와 할부 개월을 고를 수 있어요." },
-  { key: "transfer", label: "실시간 계좌이체", guide: "본인 명의 계좌에서 바로 이체돼요. 결제 즉시 수강신청이 완료됩니다." },
+  { key: "bank", label: "무통장입금", guide: "보훈 대상 학습자와 리뉴얼 이전 한평생원격교육원 학습자만 이용할 수 있어요. 그 밖에는 가상계좌로 결제해 주세요." },
   {
     key: "vbank",
-    label: "가상계좌(무통장)",
+    label: "가상계좌",
     guide: "결제하기를 누르면 입금 계좌가 발급돼요. 3일 안에 입금하지 않으면 신청이 자동으로 취소됩니다.",
   },
+  { key: "transfer", label: "실시간 계좌이체", guide: "본인 명의 계좌에서 바로 이체돼요. 결제 즉시 수강신청이 완료됩니다." },
   {
     key: "voucher",
     label: "평생교육바우처",

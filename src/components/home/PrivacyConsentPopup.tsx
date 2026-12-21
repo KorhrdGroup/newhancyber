@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import { useBodyScrollLock } from "@/hooks/useBodyScrollLock";
 
@@ -11,22 +11,32 @@ interface PrivacyConsentPopupProps {
   onClose: () => void;
   /** marketing — 「마케팅 수신 정보」 (옛 main.asp 상담 폼의 두 번째 동의, 회원가입 마케팅 약관과 같은 내용) */
   kind?: "privacy" | "marketing";
+  /** 화면 위 창(dialog) 안에서 쓸 때 — body 에 붙이면 그 창 뒤에 가려지므로 제자리에 그린다 */
+  inline?: boolean;
 }
 
 /**
  * 간편상담 폼의 개인정보 수집·이용 동의 안내 팝업.
  * 원본처럼 body 바로 아래에 그려서 폼 영역의 레이아웃 영향을 받지 않게 한다.
  */
-export default function PrivacyConsentPopup({ isOpen, onClose, kind = "privacy" }: PrivacyConsentPopupProps) {
+export default function PrivacyConsentPopup({ isOpen, onClose, kind = "privacy", inline = false }: PrivacyConsentPopupProps) {
   const isClient = useSyncExternalStore(noopSubscribe, () => true, () => false);
   useBodyScrollLock(isOpen);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  // 열리면 「확인」으로, 닫으면 누르던 자리로
+  useEffect(() => {
+    if (!isOpen || !isClient) return;
+    const before = document.activeElement as HTMLElement | null;
+    confirmRef.current?.focus();
+    return () => before?.focus?.();
+  }, [isOpen, isClient]);
 
   if (!isClient) return null;
 
-  return createPortal(
+  const popup = (
     <div className={`privacy-consent-popup${isOpen ? " active" : ""}`}>
       <div className="privacy-consent-popup-overlay" onClick={onClose}></div>
-      <div className="privacy-consent-popup-content">
+      <div className="privacy-consent-popup-content" role="dialog" aria-modal="true" aria-label={kind === "marketing" ? "마케팅 수신 정보 안내" : "개인정보 수집 및 이용 동의 안내"}>
         <div className="privacy-consent-popup-header">
           <h3 className="privacy-consent-popup-title">{kind === "marketing" ? "마케팅 수신 정보 안내" : "개인정보 수집 및 이용 동의 안내"}</h3>
           <button type="button" className="privacy-consent-popup-close" onClick={onClose}>
@@ -84,12 +94,12 @@ export default function PrivacyConsentPopup({ isOpen, onClose, kind = "privacy" 
         </div>
         )}
         <div className="privacy-consent-popup-footer">
-          <button type="button" className="privacy-consent-popup-confirm" onClick={onClose}>
+          <button type="button" ref={confirmRef} className="privacy-consent-popup-confirm" onClick={onClose}>
             확인
           </button>
         </div>
       </div>
-    </div>,
-    document.body,
+    </div>
   );
+  return inline ? popup : createPortal(popup, document.body);
 }

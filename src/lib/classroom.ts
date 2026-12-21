@@ -144,7 +144,6 @@ function toCourse(e: EnrollmentRow): Course {
     reviewEnd: e.reviewEnd ?? undefined,
     entryBlocked: studyBlocked(e, { allowRetest: true }) ?? undefined,
     reviewBlocked: reviewBlocked(e) ?? undefined,
-    preDocsComplete: e.preDocsComplete,
     hasDivision: e.hasDivision,
     practice: e.isPractice ? practiceRoom(e) : undefined,
     progress: Math.max(0, Math.min(100, Math.round(e.progress))),
@@ -154,6 +153,8 @@ function toCourse(e: EnrollmentRow): Course {
     practiceDocsDone: e.practiceDocsDone,
     practiceSchedule: e.isPractice ? practiceSchedule(e) : undefined,
     status: e.status,
+    // 결제하면 개강 전에도 「수강 중」이라 상태가 아니라 학기 시작 날짜로 본다
+    notStarted: !e.inStudyPeriod && !e.studyEnded,
     grade:
       finished && e.totalScore !== null
         ? { total: Math.round(e.totalScore * 10) / 10, letter: e.grade ?? "-", items: gradeItems(e), passed: e.status === "수료", confirmed: e.gradeConfirmed }

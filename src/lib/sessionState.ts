@@ -8,7 +8,7 @@ export interface SessionState {
 /** 로그인이 끊긴 까닭 — 없으면 알리지 않는다 */
 export const SESSION_ENDED_TEXT: Partial<Record<SessionState["state"], string>> = {
   dup: "다른 기기에서 같은 아이디로 로그인해 로그아웃됐어요. 계속하려면 다시 로그인해 주세요.",
-  idle: "60분 동안 사용하지 않아 로그아웃됐어요. 계속하려면 다시 로그인해 주세요.",
+  idle: "120분 동안 사용하지 않아 로그아웃됐어요. 계속하려면 다시 로그인해 주세요.",
   ended: "다른 곳에서 로그아웃했거나 계정 정보가 바뀌어 로그아웃됐어요. 다시 로그인해 주세요.",
 };
 

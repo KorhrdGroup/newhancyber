@@ -5,8 +5,8 @@
 import { jwtVerify, SignJWT } from "jose";
 
 export const MEMBER_COOKIE = "hc_member";
-/** 이만큼 아무것도 안 하면 로그아웃 (옛 usr_session_time = 60분) — 화면을 옮길 때 · 학습창/시험창이 열려 있는 동안 /member/session 이 다시 늘린다 */
-export const MEMBER_IDLE_MINUTES = 60;
+/** 이만큼 아무것도 안 하면 로그아웃 (옛 usr_session_time — 60분이던 것을 실서버에서 120분으로) — 화면을 옮길 때 · 학습창/시험창이 열려 있는 동안 /member/session 이 다시 늘린다 */
+export const MEMBER_IDLE_MINUTES = 120;
 /** 쿠키는 더 오래 둔다 — 끝난 쿠키를 보고 「오래 사용하지 않아」 안내를 하려고. 안에 든 로그인은 MEMBER_IDLE_MINUTES 에 끝난다 */
 export const MEMBER_COOKIE_SECONDS = 8 * 60 * 60;
 /** 이만큼 지난 쿠키만 새로 굽는다 */
@@ -21,7 +21,7 @@ export interface MemberSession {
   passwordVersion: string;
   /** 지금 로그인한 곳의 열쇠 (DB 065) — 다른 기기에서 로그인하면 DB 값이 바뀌어 이 쿠키는 끊긴다. 065 전 쿠키는 "" */
   sessionKey?: string;
-  /** 관리자가 「회원 화면 보기」로 들어온 것이면 그 관리자 이름 (DB 067) — 보기만 되고(proxy.ts · memberAuth.ts), 60분 뒤 끝난다 */
+  /** 관리자가 「회원 화면 보기」로 들어온 것이면 그 관리자 이름 (DB 067) — 보기만 되고(proxy.ts · memberAuth.ts), 2시간(MEMBER_IDLE_MINUTES) 동안 안 쓰면 끝난다 */
   viewer?: string;
 }
 

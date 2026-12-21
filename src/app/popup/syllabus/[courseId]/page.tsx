@@ -1,23 +1,27 @@
 import type { Metadata } from "next";
+import CartSyllabusTabs from "@/components/my-classroom/CartSyllabusTabs";
 import PopupShell from "@/components/my-classroom/PopupShell";
 import { PrintButton } from "@/components/my-classroom/PopupActions";
 import { getSyllabus } from "@/components/my-classroom/classroomData";
 import RichText from "@/components/RichText";
 import { getClassSyllabus } from "@/lib/classroom";
+import { getCartSyllabusNav } from "@/lib/courses";
 
 export const metadata: Metadata = { title: "강의계획서" };
 
 /**
  * 강의계획서. DB: LMS 과목 관리(소개 · 목표) · 차수(교강사) · 성적 기준 · 평가 기간 + CDMS 콘텐츠 차시 — 로그인 없이 본다.
- * 샘플: classroomData.
+ * ?from=cart (장바구니에서 열었을 때)면 장바구니 과목을 순서대로 넘긴다. 샘플: classroomData.
  */
-export default async function SyllabusPopup({ params }: { params: Promise<{ courseId: string }> }) {
-  const { courseId } = await params;
-  const s = (await getClassSyllabus(courseId)) ?? getSyllabus(courseId);
+export default async function SyllabusPopup({ params, searchParams }: { params: Promise<{ courseId: string }>; searchParams: Promise<{ from?: string | string[] }> }) {
+  const [{ courseId }, { from }] = await Promise.all([params, searchParams]);
+  const [syllabus, cartNav] = await Promise.all([getClassSyllabus(courseId), from === "cart" ? getCartSyllabusNav(courseId) : null]);
+  const s = syllabus ?? getSyllabus(courseId);
   const hasNote = s.criteria.some((c) => c.note);
 
   return (
     <PopupShell title="강의계획서" sub={s.overview[0].value} footer={<PrintButton />}>
+      {cartNav && <CartSyllabusTabs nav={cartNav} />}
       {s.notOpen && <p className="pp-text pp-notice">아직 사용 중이 아닌 차수예요. 내용이 바뀔 수 있어요.</p>}
       <div className="pp-box">
         <h2 className="pp-box-title">과목 개요</h2>

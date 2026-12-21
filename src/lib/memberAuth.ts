@@ -30,7 +30,7 @@ export const getCurrentMember = cache(async (): Promise<MemberSession | null> =>
 });
 
 /**
- * 로그인 상태 — none(로그인 안 함) · idle(60분 동안 쓰지 않음) · dup(다른 기기에서 같은 아이디로 로그인, DB 065 — 옛 usr_login_chk.asp) ·
+ * 로그인 상태 — none(로그인 안 함) · idle(120분 동안 쓰지 않음) · dup(다른 기기에서 같은 아이디로 로그인, DB 065 — 옛 usr_login_chk.asp) ·
  * ended(사용 중지 · 비밀번호 바뀜 · 로그아웃) · ok. renew = 쿠키를 새로 구울 때(화면을 그리는 중에는 못 굽는다 — /member/session 이 굽는다)
  */
 export type MemberCheck = { kind: "none" | "idle" | "dup" | "ended" } | { kind: "ok"; session: MemberSession; renew: boolean };

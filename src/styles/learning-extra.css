@@ -377,6 +377,8 @@
 .lx-board-table tbody tr { position: relative; transition: background-color 0.15s; }
 /* 클릭: 제목 링크를 줄 전체로 늘려 번호·작성일 칸을 눌러도 상세로 */
 .lx-board-table .ds-table-link::after { content: ""; position: absolute; inset: 0; }
+/* 줄 안의 버튼(실습기관 「실습 신청」 등)은 늘린 링크 위로 — 없으면 버튼을 눌러도 상세로 간다 */
+.lx-board-table td :is(button, a:not(.ds-table-link)) { position: relative; z-index: 1; }
 .lx-board-table tbody tr:hover { background-color: var(--color-bg-subtle); }
 .lx-board-table tr.is-notice .ds-table-link { font-weight: 600; }
 /* 더 붙는 칸(과목·작성자·조회 등): 줄바꿈 없이 */

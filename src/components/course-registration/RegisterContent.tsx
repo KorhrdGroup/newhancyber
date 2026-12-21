@@ -9,6 +9,7 @@ import { formatPrice, registerDiscount, sampleLectureHref, syllabusHref, type Re
 import { openPopup } from "@/components/my-classroom/PopupButton";
 import Link from "next/link";
 import ButtonTabs from "@/components/common/ButtonTabs";
+import ConsultDialog from "@/components/home/ConsultDialog";
 import "@/styles/classroom.css";
 import "@/styles/extra-pages.css";
 
@@ -54,7 +55,7 @@ function PickedItem({ course, onRemove }: { course: Course; onRemove: () => void
  * 수강신청 (원본 register.html 본문 + 인라인 스크립트) — 디자인 시스템 표 · 탭 · 버튼.
  * 학기 · 과목은 data(LMS 학사일정 · 차수 · 과목, DB 가 없으면 샘플). 고르는 열쇠는 차수(class_id) — 장바구니 · 결제가 그대로 쓴다.
  */
-export default function RegisterContent({ data, initialSemester }: { data: RegisterData; initialSemester?: string }) {
+export default function RegisterContent({ data, initialSemester, phone }: { data: RegisterData; initialSemester?: string; phone: string }) {
   const { semesters, categoryTabs } = data;
   // 메인 「수강신청」 줄에서 고른 학기 탭으로 연다 (옛 lectClsList.asp?tab_idx=) — 없는 학기면 첫 학기
   const [activeSemester, setActiveSemester] = useState(
@@ -72,17 +73,19 @@ export default function RegisterContent({ data, initialSemester }: { data: Regis
   const [isAdding, startAdding] = useTransition();
   // 알림창(alert) 대신 장바구니 · 수강신청 버튼 위 안내 (PC 오른쪽 상자 · 휴대폰 아래 메뉴 둘 다)
   // cart: 일부라도 담겼으면 「장바구니 보기」 링크를 붙인다 (못 담은 과목이 고른 목록에 남아 다시 눌러도 같은 안내가 나오므로)
-  // confirm: 한 학기 8과목 · 1년 14과목을 넘음 — 「그래도 담기」를 누르면 확인한 것으로 다시 담는다 (옛 addCart 의 confirm)
-  const [notice, setNotice] = useState<{ text: string; n: number; cart?: boolean; confirm?: boolean } | null>(null);
-  const say = (text: string, cart = false, confirm = false) => setNotice((prev) => ({ text, n: (prev?.n ?? 0) + 1, cart, confirm }));
+  const [notice, setNotice] = useState<{ text: string; n: number; cart?: boolean } | null>(null);
+  const say = (text: string, cart = false) => setNotice((prev) => ({ text, n: (prev?.n ?? 0) + 1, cart }));
+  /** 장학 안내 버튼 → 간편 상담신청 창 (옛 lclOpenConsult) */
+  const [consultOpen, setConsultOpen] = useState(false);
+  const openConsult = () => setConsultOpen(true);
   /** 과목명 검색 (옛 lectClsList.asp schClsByLectNm — 지금 고른 구분 탭 안에서) */
   const [keyword, setKeyword] = useState("");
   /**
    * 「장바구니」 · 「수강신청」 — 고른 차수를 장바구니(회원별 DB)에 담고 장바구니 화면으로. 고른 게 없으면 그냥 장바구니로 간다.
    * 옛 사이트도 「수강신청」은 장바구니로 갔다(goCartPage) — 결제는 장바구니에서 강의계획서를 모두 확인한 뒤에만 (DB 071).
-   * 담기 전 검사(같은 과목 · 한 학기 8과목 · 1년 14과목)는 서버가 한다. 샘플(DB 없음)은 담지 않고 넘어가기만 한다.
+   * 담기 전 검사(같은 과목)는 서버가 한다. 샘플(DB 없음)은 담지 않고 넘어가기만 한다.
    */
-  const goCart = (confirmed = false) => {
+  const goCart = () => {
     const classIds = selectedCourses.map((c) => c.classId).filter((id): id is number => id !== null);
     setNotice(null);
     if (classIds.length === 0) {
@@ -90,14 +93,10 @@ export default function RegisterContent({ data, initialSemester }: { data: Regis
       return;
     }
     startAdding(async () => {
-      const result = await addToCart(classIds, confirmed);
+      const result = await addToCart(classIds);
       // 장바구니는 회원별(DB) — 로그인하고 수강신청 화면으로 돌아와 다시 담는다
       if (result.needLogin) {
         router.push(`/member/login?next=${encodeURIComponent("/course-registration/register")}`);
-        return;
-      }
-      if (result.needConfirm) {
-        say(result.message, false, true);
         return;
       }
       // 다 담았으면 조용히 넘어가고, 일부만 담았거나 못 담았으면 까닭을 알린다
@@ -126,7 +125,7 @@ export default function RegisterContent({ data, initialSemester }: { data: Regis
     goCart();
   };
 
-  /** 안내 줄 — 장바구니 보기 링크 · 「그래도 담기」 확인 (PC 오른쪽 상자 · 휴대폰 아래 메뉴) */
+  /** 안내 줄 — 장바구니 보기 링크 (PC 오른쪽 상자 · 휴대폰 아래 메뉴) */
   const noticeBody = (cls: string) =>
     notice && (
       <div key={notice.n} className={cls} role="alert">
@@ -139,16 +138,6 @@ export default function RegisterContent({ data, initialSemester }: { data: Regis
             </>
           )}
         </p>
-        {notice.confirm && (
-          <span className="rg-card-btns ds-mt-8">
-            <button type="button" className="ds-btn ds-btn--primary ds-btn--sm" disabled={isAdding} onClick={() => goCart(true)}>
-              그래도 담기
-            </button>
-            <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm" disabled={isAdding} onClick={() => setNotice(null)}>
-              취소
-            </button>
-          </span>
-        )}
       </div>
     );
 
@@ -317,6 +306,16 @@ export default function RegisterContent({ data, initialSemester }: { data: Regis
 
           {/* 과목 선택 */}
           <section className="ex-section">
+            {/* 장학 안내 · 상담신청 유도 (옛 lectClsList.asp 2026-12-14) */}
+            <div className="rg-scholar">
+              <div>
+                <p className="rg-scholar-title">아래 수강료는 장학 적용 전 금액입니다</p>
+                <p className="rg-scholar-desc">상담신청을 하시면 받을 수 있는 장학 혜택을 먼저 안내해 드립니다. 결제 전에 꼭 확인하세요.</p>
+              </div>
+              <button type="button" className="ds-btn ds-btn--primary" onClick={openConsult}>
+                내 장학 혜택 확인하기
+              </button>
+            </div>
             <h2 className="ex-section-title">과목 선택</h2>
             {/* 메인 공지사항 · 학사일정 · 실습공지와 같은 세그먼트 */}
             <div className="rg-category">
@@ -395,7 +394,12 @@ export default function RegisterContent({ data, initialSemester }: { data: Regis
                             />
                           </label>
                         </td>
-                        <td className="is-left rg-name">{course.name}</td>
+                        <td className="is-left rg-name">
+                          {course.name}
+                          <button type="button" className="rg-scholar-chip" onClick={openConsult}>
+                            장학 적용 가능 · 상담 후 안내
+                          </button>
+                        </td>
                         <td>
                           <CourseBadges course={course} types={majorTypes(course)} />
                         </td>
@@ -442,9 +446,14 @@ export default function RegisterContent({ data, initialSemester }: { data: Regis
                             {(majorTypes(course).length > 0 || course.statusLabel) && <CourseBadges course={course} types={majorTypes(course)} />}
                           </span>
                         </label>
-                        <span className="rg-card-fee">{formatPrice(course.fee)}원</span>
+                        <span className="rg-card-fee">
+                          {course.fee < course.listPrice && <del>{formatPrice(course.listPrice)}원</del>} {formatPrice(course.fee)}원
+                        </span>
                       </div>
                       <div className="rg-card-foot">
+                        <button type="button" className="rg-scholar-chip" onClick={openConsult}>
+                          장학 적용 가능
+                        </button>
                         <span className="rg-card-btns">
                           <button type="button" className="ds-btn ds-btn--secondary ds-btn--sm" onClick={() => openPopup(sampleLectureHref(course.name, course.classId))}>
                             샘플강의
@@ -479,9 +488,24 @@ export default function RegisterContent({ data, initialSemester }: { data: Regis
                     <strong className={discount > 0 ? "is-discount" : undefined}>-{formatPrice(discount)}원</strong>
                   </div>
                   <div className="ex-sum-total">
-                    <span>총 결제 예정 금액</span>
+                    <span>
+                      총 결제 예정 금액 <small className="rg-scholar-note">장학 적용 전</small>
+                    </span>
                     <strong>{formatPrice(totalPrice - discount)}원</strong>
                   </div>
+                </div>
+                {/* 결제 전 장학 상담 — 옛 장바구니 상자의 lcl-cart-consult */}
+                <div className="rg-scholar-box">
+                  <p className="rg-scholar-title">결제 전, 장학 혜택부터 확인하세요</p>
+                  <p className="rg-scholar-desc">장학은 상담신청 후에 적용됩니다. 이름과 연락처만 남기시면 담당 선생님이 안내해 드립니다.</p>
+                  <button type="button" className="ds-btn ds-btn--primary ds-btn--lg" onClick={openConsult}>
+                    상담신청하고 장학 받기
+                  </button>
+                  <p className="rg-scholar-foot">
+                    회원가입 없이 1분 · 상담은 무료입니다
+                    <br />
+                    전화 상담 <a href={`tel:${phone.replace(/[^0-9+]/g, "")}`}>{phone}</a>
+                  </p>
                 </div>
                 {noticeBody("ex-pay-error")}
                 {/* 「장바구니」 · 「수강신청」 모두 고른 차수를 담고 장바구니로 (결제는 장바구니에서 강의계획서를 확인한 뒤) */}
@@ -512,7 +536,7 @@ export default function RegisterContent({ data, initialSemester }: { data: Regis
             </ul>
             <div className="rg-float-total">
               <span>
-                총 <strong>{selectedCourses.length}</strong>과목
+                총 <strong>{selectedCourses.length}</strong>과목 <small className="rg-scholar-note">장학 적용 전</small>
               </span>
               <strong>{formatPrice(totalPrice)}원</strong>
             </div>
@@ -528,6 +552,8 @@ export default function RegisterContent({ data, initialSemester }: { data: Regis
           </button>
         </div>
       </div>
+
+      {consultOpen && <ConsultDialog onClose={() => setConsultOpen(false)} />}
 
       {/* 전공보기 팝업 — 원본처럼 body 에 붙여 버튼 위치 기준으로 띄운다 */}
       {isClient &&

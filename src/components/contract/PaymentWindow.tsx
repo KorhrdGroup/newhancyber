@@ -14,7 +14,8 @@ const INSTALLMENT_MIN = 50_000;
 const TITLES: Record<PayMethod, string> = {
   card: "신용카드 결제",
   transfer: "실시간 계좌이체",
-  vbank: "가상계좌(무통장) 발급",
+  bank: "무통장입금",
+  vbank: "가상계좌 발급",
   voucher: "평생교육바우처 결제",
 };
 
@@ -52,7 +53,7 @@ export default function PaymentWindow({
   const [receipt, setReceipt] = useState<string>(RECEIPTS[0]);
   const [agreed, setAgreed] = useState(false);
 
-  const needPick = method !== "voucher";
+  const needPick = method !== "voucher" && method !== "bank";
   const ready = agreed && (!needPick || pick !== "");
 
   return (
@@ -107,6 +108,13 @@ export default function PaymentWindow({
           <ChoiceGrid label={method === "transfer" ? "이체할 은행" : "입금할 은행"} items={BANKS} value={pick} onSelect={setPick} />
           <ChoiceGrid label="현금영수증" items={RECEIPTS} value={receipt} onSelect={setReceipt} />
           {method === "vbank" && <p className="pp-note">계좌가 발급되면 입금 기한 안에 같은 금액을 입금해 주세요. 입금이 확인되면 수강신청이 끝나요.</p>}
+        </>
+      )}
+
+      {method === "bank" && (
+        <>
+          <ChoiceGrid label="현금영수증" items={RECEIPTS} value={receipt} onSelect={setReceipt} />
+          <p className="pp-note">신청하면 입금할 계좌를 알려 드려요. 교육원에서 입금을 확인하면 수강신청이 끝나요.</p>
         </>
       )}
 

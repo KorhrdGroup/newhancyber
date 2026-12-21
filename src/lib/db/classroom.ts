@@ -20,14 +20,11 @@ const KST_TODAY = "CAST(DATEADD(HOUR, 9, SYSUTCDATETIME()) AS DATE)";
  * 강의실에 들어갈 수 있는지 볼 칸 (옛 stdList.asp goStd · stdView.asp · stdPraView.asp) — e = enrollments, cl = classes, s = semesters,
  * dv = 배정된 반(class_divisions, 지운 반은 빼고 붙인 것). 판단은 src/lib/roomGate.ts.
  *   hasDivision     반이 배정됐나 (옛 STD_MAS.cls_div_idx)
- *   preDocsComplete 실습 사전 서류 1 · 2차 묶음이 모두 「완료」인가 (옛 pra_f_stat · pra_s_stat = 080004 — 교강사 · 관리자가 서류를 다 「완료」로 하면 됨)
  *   inStudyPeriod   오늘이 학기 수강 기간(study_start ~ study_end) 안인가 · studyEnded 수강 기간이 지났나
  *   inReview        오늘이 복습 기간(review_start ~ review_end) 안인가 — 빈 쪽은 보지 않음(옛 dateBetweenChk 는 빈 날짜면 통과)
  *   retestOpen      아직 마감 전인 추가 시험이 부여돼 있나 (옛 stdFinView.asp — 수강 기간이 끝나도 추가 시험은 응시)
  */
 const GATE_COLS = `CAST(CASE WHEN dv.division_id IS NULL THEN 0 ELSE 1 END AS BIT) AS hasDivision,
-      CAST(CASE WHEN EXISTS (SELECT 1 FROM dbo.practicum_records pg WHERE pg.enrollment_id = e.enrollment_id
-                               AND pg.pre1_status = N'완료' AND pg.pre2_status = N'완료') THEN 1 ELSE 0 END AS BIT) AS preDocsComplete,
       CAST(CASE WHEN ${KST_TODAY} BETWEEN s.study_start AND s.study_end THEN 1 ELSE 0 END AS BIT) AS inStudyPeriod,
       CAST(CASE WHEN ${KST_TODAY} > s.study_end THEN 1 ELSE 0 END AS BIT) AS studyEnded,
       CAST(CASE WHEN (cl.review_start IS NULL OR ${KST_TODAY} >= cl.review_start) AND (cl.review_end IS NULL OR ${KST_TODAY} <= cl.review_end)
@@ -40,7 +37,6 @@ export interface RoomGateRow {
   status: string;
   isPractice: boolean;
   hasDivision: boolean;
-  preDocsComplete: boolean;
   inStudyPeriod: boolean;
   studyEnded: boolean;
   inReview: boolean;
@@ -132,7 +128,7 @@ export interface EnrollmentRow extends RoomGateRow {
   contentId: number | null;
   /** 관리자 「성적 보고」에서 확정했는지 (conf_grades.confirmed_at) — 성적증명서는 확정된 것만 */
   gradeConfirmed: boolean;
-  /** 실습 사전 서류를 다 냈는지 — 1 · 2차 묶음마다 「완료」거나 그 묶음 체크가 모두 켜짐(팝업 n/5 와 같은 기준, 실습 과목이 아니면 0) */
+  /** 실습 사전 서류를 다 냈는지 — 1 · 2차 묶음마다 「완료」거나 그 묶음 체크가 모두 켜짐(팝업 「n/4개를 냈습니다」와 같은 기준, 실습 과목이 아니면 0) */
   practiceDocsDone: boolean;
   /** 실습 차수 일정 (DB 036, 관리자 차수 관리에서 넣음 — 일시는 한국 시각 그대로 「YYYY.MM.DD HH:mm」), 비면 null */
   practiceOtAt: string | null;
@@ -174,7 +170,7 @@ export async function readEnrollments(memberId: number, classId: number | null =
       CAST(CASE WHEN co.is_practice = 1 AND EXISTS (
                   SELECT 1 FROM dbo.practicum_records pr WHERE pr.enrollment_id = e.enrollment_id
                     AND (pr.pre1_status = N'완료' OR (pr.doc_transcript = 1 AND pr.doc_privacy = 1 AND pr.doc_profile = 1))
-                    AND (pr.pre2_status = N'완료' OR (pr.doc_schedule = 1 AND pr.doc_agency = 1)))
+                    AND (pr.pre2_status = N'완료' OR pr.doc_agency = 1))
                 THEN 1 ELSE 0 END AS BIT) AS practiceDocsDone,
       ${DOT_KST("cl.practice_ot_at")} AS practiceOtAt, ${DOT_KST("cl.practice_mid_eval_at")} AS practiceMidEvalAt,
       ${DOT_KST("cl.practice_final_eval_at")} AS practiceFinalEvalAt,

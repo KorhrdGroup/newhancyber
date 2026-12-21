@@ -86,7 +86,7 @@ export default async function LessonPopup({
     if (roomBlocked) {
       return (
         <PopupShell title="차시 학습" sub={data.courseName}>
-          <RoomGateNotice message={roomBlocked} courseId={String(classId)} inPopup />
+          <RoomGateNotice message={roomBlocked} />
         </PopupShell>
       );
     }

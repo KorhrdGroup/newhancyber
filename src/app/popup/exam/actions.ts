@@ -42,7 +42,7 @@ function errorSummary(err: unknown): string {
 const NOT_ALLOWED = "지금은 참여할 수 없어요. 수강 중인 과목인지, 참여 기간인지 확인해 주세요.";
 
 /**
- * 강의실 들어가기와 같은 확인 (src/lib/roomGate.ts — 실습 사전 서류 · 반 배정 · 수강 대기 · 수강 기간). 막히면 옛 문구.
+ * 강의실 들어가기와 같은 확인 (src/lib/roomGate.ts — 반 배정 · 수강 대기 · 수강 기간). 막히면 옛 문구.
  * 추가 시험(DB 042)은 학기 수강 기간 대신 부여된 응시 기간을 쓴다 (그 기간은 SQL 이 본다). 답 저장 · 답안 제출은 막지 않는다(PC 확인과 같음).
  */
 async function roomGate(memberId: number, classId: number, assessmentId: number): Promise<string | null> {

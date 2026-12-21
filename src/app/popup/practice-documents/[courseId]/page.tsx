@@ -65,7 +65,7 @@ export default async function PracticeDocumentsPopup({ params }: { params: Promi
         </p>
         <ul className="pp-list ds-mt-8">
           <li>1차 사전 서류: 성적증명서 · 개인정보활용동의서 · 실습생 프로파일 ({enrollment.pre1 === "완료" ? "확인 완료" : enrollment.pre1})</li>
-          <li>2차 사전 서류: 실습일정표 · 실습기관현황서 ({enrollment.pre2 === "완료" ? "확인 완료" : enrollment.pre2})</li>
+          <li>2차 사전 서류: 실습기관 선정확인서 ({enrollment.pre2 === "완료" ? "확인 완료" : enrollment.pre2})</li>
           <li>{PRACTICE_FILE_NOTE} 같은 서류를 다시 올리면 새 파일로 바뀌어요.</li>
         </ul>
         {closed && <p className="pp-note ds-mt-8">{closed}</p>}

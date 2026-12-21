@@ -153,12 +153,12 @@ async function DbAssessment({ la, courseId }: { la: LearnerAssessment; courseId:
       </PopupShell>
     );
   }
-  // 강의실 들어가기와 같은 확인 (src/lib/roomGate.ts — 실습 사전 서류 · 반 배정 · 수강 대기 · 수강 기간)
+  // 강의실 들어가기와 같은 확인 (src/lib/roomGate.ts — 반 배정 · 수강 대기 · 수강 기간)
   const roomBlocked = member ? await roomBlockedFor(member.memberId, la.classId, "study") : null;
   if (roomBlocked) {
     return (
       <PopupShell title={label} sub={la.courseName} footer={null}>
-        <RoomGateNotice message={roomBlocked} courseId={String(la.classId)} inPopup />
+        <RoomGateNotice message={roomBlocked} />
       </PopupShell>
     );
   }
