@@ -207,7 +207,8 @@ const matches = (pathname: string, paths: string[]) =>
 
 /** 모바일 헤더 아래 "회원가입·수강신청·나의 강의실" 줄이 있는 페이지 (원본 기준) */
 const MOBILE_NAV_PATHS = ["/", "/footer/email-refusal", "/footer/contact", "/footer/terms", "/footer/sitemap", "/footer/privacy"];
-export const hasMobileNav = (pathname: string) => matches(pathname, MOBILE_NAV_PATHS);
+// Vercel 은 메인을 다시 만들 때(1분 캐시) 주소를 「/index」로 읽는다 — 「/」만 보면 서버 화면에서 메뉴 줄이 빠져 브라우저가 화면을 통째로 다시 그린다(React #418)
+export const hasMobileNav = (pathname: string) => matches(pathname === "/index" ? "/" : pathname, MOBILE_NAV_PATHS);
 
 /** 공통 모바일 푸터가 붙는 페이지 (원본 기준). 메인은 본문 안에 따로 있다. */
 const MOBILE_FOOTER_PATHS = [
