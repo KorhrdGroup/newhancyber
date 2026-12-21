@@ -153,7 +153,7 @@ export interface CartData {
   items: CartItem[];
   /** 로그인하지 않음 — 장바구니는 회원별로 DB(dbo.cart_items)에 있다 */
   needLogin?: boolean;
-  /** 결제하기 — 그 회원이 지금 쓸 수 있는 쿠폰 (LMS 쿠폰 관리 · 홈페이지 쿠폰 번호 등록) */
+  /** 장바구니 · 결제하기 — 그 회원이 지금 쓸 수 있는 쿠폰 (LMS 쿠폰 관리 · 홈페이지 쿠폰 번호 등록) */
   coupons?: import("@/lib/coupons").UsableCoupon[];
 }
 

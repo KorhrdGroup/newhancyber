@@ -2,10 +2,13 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import MobilePageBanner from "@/components/layout/MobilePageBanner";
 import OrgBoard, { ExtArrow } from "@/components/practice-support/OrgBoard";
+import { RememberAdSource } from "@/components/practice-support/OrgApply";
+import OrgHelp from "@/components/practice-support/OrgHelp";
 import { orgListHref, readOrgParams } from "@/components/practice-support/orgData";
 import { isDbConfigured } from "@/lib/db/client";
 import { listOrgs, ORG_PAGE_SIZE } from "@/lib/db/practiceOrgs";
 import { errorSummary } from "@/lib/publicBoards";
+import { callCentersOf, getLayoutSite } from "@/lib/site";
 // 모바일 목록 · 파란 제목 띠 스타일은 학습지원 CSS 에만 있어서 같이 불러온다 (실습공지사항과 같음)
 import "@/styles/learning-support.css";
 import "@/styles/classroom.css";
@@ -24,6 +27,7 @@ export default async function PracticeOrganizationsPage({ searchParams }: { sear
       console.error("실습기관 목록 읽기 실패", errorSummary(err));
     }
   }
+  const phone = callCentersOf((await getLayoutSite()).info).registration.phone;
   const last = Math.max(1, Math.ceil((list?.total ?? 0) / ORG_PAGE_SIZE));
   if (list && list.total > 0 && params.page > last) redirect(orgListHref({ ...params, page: last }));
   return (
@@ -44,7 +48,7 @@ export default async function PracticeOrganizationsPage({ searchParams }: { sear
                   "보건복지부 사회복지현장실습 선정기관을 지역별로 안내합니다."
                 )}
                 <br />
-                실습 가능 여부·모집 인원·실습비는 기관마다 다르니 신청 전에 해당 기관에 직접 확인해 주세요.
+                실습 가능 여부·모집 시기는 기관마다 달라요. 「실습 신청」을 누르면 실습지원팀이 기관에 확인한 뒤 안내해 드립니다.
               </p>
             </div>
             <a className="ds-btn ds-btn--secondary po-ext" href="https://www.welfare.net/lic/" target="_blank" rel="noopener noreferrer">
@@ -52,7 +56,9 @@ export default async function PracticeOrganizationsPage({ searchParams }: { sear
               <ExtArrow />
             </a>
           </div>
-          <OrgBoard rows={list?.rows ?? []} total={list?.total ?? 0} params={params} failed={list === null} />
+          <RememberAdSource />
+          <OrgHelp />
+          <OrgBoard rows={list?.rows ?? []} total={list?.total ?? 0} params={params} failed={list === null} phone={phone} />
         </div>
       </main>
     </>

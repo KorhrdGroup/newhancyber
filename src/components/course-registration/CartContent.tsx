@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { removeFromCart } from "@/app/course-registration/cart/actions";
 import { useMobileMenu } from "@/components/layout/MobileMenuContext";
+import { pickCourseCoupons } from "@/lib/coupons";
 import { openPopup } from "@/components/my-classroom/PopupButton";
 import { formatPrice, sampleLectureHref, syllabusHref, type CartData, type CartItem } from "./courseData";
 import MajorBadges from "./MajorBadges";
@@ -16,6 +17,7 @@ const SYLLABUS_TEXT = "모든 과목의 강의계획서를 확인해 주세요."
 /**
  * 장바구니 — 결제하기 화면과 같은 틀 (휴대폰은 한 줄로 쌓고 결제 버튼을 아래에 고정).
  * 줄은 data(DB 차수 또는 샘플). 마감 · 수강신청 기간이 지난 차수는 까닭을 보이고 고를 수 없다 (빼기만 된다).
+ * 금액 상자는 옛 cart.asp 의 이름 · 차례 그대로(학습비 정가 · 특별 할인가 · 쿠폰 적용가 · 선택 과목 수 · 최종 결제 금액), 과목에 붙은 쿠폰은 저절로 적용한다.
  * 옛 cart.asp 처럼 고른 모든 과목의 강의계획서를 열어 봐야 결제로 간다 (DB 071 — 연 기록은 서버가 남기고, 결제 때 서버가 다시 본다).
  */
 export default function CartContent({ data, syllabusNotice = false }: { data: CartData; syllabusNotice?: boolean }) {
@@ -46,6 +48,11 @@ export default function CartContent({ data, syllabusNotice = false }: { data: Ca
   const checkedItems = items.filter(isChecked);
   const payable = checkedItems.filter((i) => i.available);
   const totalFee = payable.reduce((sum, item) => sum + item.fee, 0);
+  const listTotal = payable.reduce((sum, item) => sum + item.listPrice, 0);
+  const applied = pickCourseCoupons(data.coupons ?? [], items);
+  const couponOf = (item: CartItem) => (item.available ? applied.find((c) => c.classId === item.classId) : undefined);
+  const couponTotal = payable.reduce((sum, item) => sum + (couponOf(item)?.discount ?? 0), 0);
+  const finalTotal = totalFee - couponTotal;
   const selectedCount = checkedItems.length;
   const payCount = payable.length;
   const allChecked = items.length > 0 && selectedCount === items.length;
@@ -127,11 +134,14 @@ export default function CartContent({ data, syllabusNotice = false }: { data: Ca
 
   return (
     <main className="wrapper">
-      {/* 쿠폰 할인은 결제하기 화면에서 고른다 */}
+      {/* 과목에 붙은 쿠폰은 저절로, 주문 쿠폰은 결제하기 화면에서 고른다 */}
       <div className="ex-page ex-cart">
         <div className="ex-page-head">
           <h1 className="ex-title">장바구니</h1>
-          <p className="ex-desc">수강할 과목을 골라 결제해 주세요. 쿠폰 할인은 결제 화면에서 적용할 수 있어요.</p>
+          <p className="ex-desc">
+            수강할 과목을 골라 신청해 주세요.
+            <br />* 쿠폰은 할인 금액 기준으로 적용됩니다.
+          </p>
         </div>
         <div className="ex-pay">
           <section className="ex-box">
@@ -193,6 +203,13 @@ export default function CartContent({ data, syllabusNotice = false }: { data: Ca
                     <span className="ex-order-name">
                       {item.semester && <span className="ex-order-sub">{item.semester}</span>}
                       {item.name}
+                      {couponOf(item) && (
+                        <span className="ex-order-badges">
+                          <span className="ds-badge ds-badge--neutral">
+                            쿠폰 적용 · {couponOf(item)?.name} -{formatPrice(couponOf(item)?.discount ?? 0)}원
+                          </span>
+                        </span>
+                      )}
                       {item.note ? (
                         <span className="ex-order-badges">
                           <span className="ds-badge ds-badge--neutral">{item.note}</span>
@@ -222,8 +239,8 @@ export default function CartContent({ data, syllabusNotice = false }: { data: Ca
                       </button>
                     </span>
                     <span className="ex-order-price">
-                      {item.listPrice !== item.fee && <del>{formatPrice(item.listPrice)}원</del>}
-                      {formatPrice(item.fee)}원
+                      {(item.listPrice !== item.fee || couponOf(item)) && <del>{formatPrice(item.listPrice)}원</del>}
+                      {formatPrice(item.fee - (couponOf(item)?.discount ?? 0))}원
                     </span>
                   </li>
                 ))}
@@ -235,12 +252,24 @@ export default function CartContent({ data, syllabusNotice = false }: { data: Ca
             <h2 className="ex-section-title">결제 예정 금액</h2>
             <div className="ex-sum">
               <div className="ex-sum-row">
-                <span>결제할 과목</span>
+                <span>학습비 정가</span>
+                <strong>{formatPrice(listTotal)}원</strong>
+              </div>
+              <div className="ex-sum-row">
+                <span>특별 할인가</span>
+                <strong>{formatPrice(totalFee)}원</strong>
+              </div>
+              <div className="ex-sum-row">
+                <span>쿠폰 적용가</span>
+                <strong className="is-discount">-{formatPrice(couponTotal)}원</strong>
+              </div>
+              <div className="ex-sum-row">
+                <span>선택 과목 수</span>
                 <strong>{payCount}과목</strong>
               </div>
               <div className="ex-sum-total">
-                <span>총 수강료</span>
-                <strong>{formatPrice(totalFee)}원</strong>
+                <span>최종 결제 금액</span>
+                <strong>{formatPrice(finalTotal)}원</strong>
               </div>
             </div>
             {payMessage}
@@ -250,7 +279,7 @@ export default function CartContent({ data, syllabusNotice = false }: { data: Ca
               disabled={payCount === 0}
               onClick={() => goPayment()}
             >
-              {payCount}과목 결제하기
+              신청하기
             </button>
             <Link href="/course-registration/register" className="ds-btn ds-btn--secondary ds-btn--lg ex-pay-btn">
               과목 더 담기
@@ -263,7 +292,7 @@ export default function CartContent({ data, syllabusNotice = false }: { data: Ca
       <div className="ex-cart-float" hidden={isSidebarOpen}>
         {payMessage}
         <button type="button" className="ds-btn ds-btn--primary ds-btn--lg" disabled={payCount === 0} onClick={() => goPayment()}>
-          {payCount}과목 결제하기 · {formatPrice(totalFee)}원
+          신청하기 · {payCount}과목 {formatPrice(finalTotal)}원
         </button>
       </div>
     </main>

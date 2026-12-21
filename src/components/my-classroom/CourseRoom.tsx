@@ -119,7 +119,7 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
           <Link href={mode === "review" ? "/my-classroom/finished" : "/my-classroom"} className="cr-back">
             ← 과목 목록
           </Link>
-          {gate !== "ok" ? <PcGateNotice gate={gate} /> : <RoomGateNotice message={roomBlocked ?? ""} courseId={course.id} />}
+          {gate !== "ok" ? <PcGateNotice gate={gate} /> : <RoomGateNotice message={roomBlocked ?? ""} />}
         </div>
       </main>
     );
@@ -378,6 +378,10 @@ export default async function CourseRoom({ courseId, mode }: { courseId: string;
             </tbody>
           </table>
         </section>
+        {/* 태블릿 · 휴대폰: 긴 강의 목록을 내려도 과목 목록으로 (옛 inc/mylect_float_btn.asp) */}
+        <Link href="/my-classroom" className="cr-float-list">
+          나의강의실
+        </Link>
       </div>
     </main>
   );

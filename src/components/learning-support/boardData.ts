@@ -21,6 +21,8 @@ export interface BoardPost {
   cells?: Record<string, React.ReactNode>;
   /** 모바일 목록에서 제목 아래 한 줄 (과목·답변 상태 등) */
   meta?: React.ReactNode;
+  /** 모바일 목록에서 줄 오른쪽 버튼 (줄 전체가 링크라 링크 밖에 둔다) */
+  action?: React.ReactNode;
 }
 
 /** 공지사항 구분 (운영 사이트 공지사항의 구분 선택과 같음) */

@@ -3,6 +3,8 @@ import { getPool, sql } from "./client";
 import { RESET_ENROLLMENT_GRADING_SQL, syncEnrollmentGradingSql } from "../gradingCriteria";
 import { ASSIGN_DIVISIONS_SQL } from "../classDivisions";
 import { SYLLABUS_UNREAD_SQL } from "./cart";
+import { USABLE_COUPON_SQL } from "./coupons";
+import { retryDeadlock } from "./retry";
 
 /**
  * 결제 신청 — dbo.payments · payment_items · enrollments (LMS 「결제 관리」가 보는 표). 표 뜻은 newhancyber-lms
@@ -16,7 +18,7 @@ import { SYLLABUS_UNREAD_SQL } from "./cart";
  *   1. 고른 차수를 잠그고(UPDLOCK) 지금 값으로 다시 본다 — 수강신청 기간 · 마감 · 정원 · 이미 신청한 과목
  *      하나라도 안 되면 아무것도 쓰지 않고 그 까닭을 돌려준다
  *   2. payments 1줄 + payment_items 차수마다 1줄 (가격은 DB 의 차수 값 — 브라우저 금액은 믿지 않는다)
- *   3. enrollments 「수강 대기」(LMS 입금 확인과 같은 상태) — 예전에 수강 취소한 줄이 있으면 그 줄을 되살린다
+ *   3. enrollments 「수강 중」(옛 pay_run — 결제 완료면 바로 004002, LMS 입금 확인과 같은 상태) — 예전에 수강 취소한 줄이 있으면 그 줄을 되살린다
  *      (UQ_enrollments_class_member: 회원 · 차수당 한 줄)
  *   4. 그 차수들을 장바구니(cart_items)에서 뺀다
  * 금액 칸: 정가(classes.price)는 list_price, 할인가와의 차이는 extra_discount, 실제 낸 돈은 paid_amount ·
@@ -27,6 +29,7 @@ import { SYLLABUS_UNREAD_SQL } from "./cart";
 /** 홈페이지 결제 수단 → DB payments.method (LMS src/lib/payments.ts PAYMENT_METHODS 의 이름) */
 export const PAYMENT_METHOD_NAMES = {
   card: "신용카드",
+  bank: "무통장 입금",
   transfer: "계좌이체",
   vbank: "가상계좌",
   voucher: "평생교육바우처",
@@ -34,31 +37,40 @@ export const PAYMENT_METHOD_NAMES = {
 export type PaymentMethodKey = keyof typeof PAYMENT_METHOD_NAMES;
 
 /** 결제할 수 없는 까닭 (차수마다) */
-/** divFull · noDiv — 반 배정(DB 046) 실패: 반 정원이 모두 참 · 반이 없음 (옛 pay_run 「정원이 초과」 · 「분반이 불가능」) */
 /** syllabus — 장바구니에서 강의계획서를 열어 보지 않은 차수 (옛 cart.asp goPay, DB 071 — 칸이 없는 DB 는 건너뜀) */
-export type PaymentBlockReason = "notFound" | "notOpen" | "closed" | "applied" | "divFull" | "noDiv" | "syllabus";
+export type PaymentBlockReason = "notFound" | "notOpen" | "closed" | "applied" | "syllabus";
 
 export type CreatePaymentResult =
   | { ok: true; paymentId: number }
   | { ok: false; blocked: { classId: number; reason: PaymentBlockReason }[] }
-  /** 고른 쿠폰을 쓸 수 없음 (그사이 쓰였거나 기한이 지남 · 과목 쿠폰인데 그 과목이 없음) */
-  | { ok: false; coupon: true };
+  /** 고른 쿠폰을 쓸 수 없음 (그사이 쓰였거나 기한이 지남 · 저절로 적용된 과목 쿠폰이 있어 주문 쿠폰을 못 씀) */
+  | { ok: false; coupon: true }
+  /** 화면에 보인 금액과 지금 금액이 다름 (그사이 쿠폰이 붙거나 기한이 지남 · 차수 금액이 바뀜) */
+  | { ok: false; changed: true };
 
 const ADMIN_MEMO = "PG(나이스페이) 연결 전 — 홈페이지에서 결제 신청과 함께 바로 결제 완료로 기록됨";
 const KST_TODAY = "CAST(DATEADD(HOUR, 9, SYSUTCDATETIME()) AS DATE)";
 
 /**
+ * 과목(장바구니) 쿠폰은 고르지 않아도 차수마다 가장 많이 깎이는 한 장이 저절로 적용되고(src/lib/coupons.ts pickCourseCoupons 와 같은 규칙),
+ * 하나라도 적용되면 주문 쿠폰(couponId)은 쓸 수 없다 — 옛 cart.asp · pay.asp.
+ * expectedTotal 을 주면 지금 센 결제 금액과 같을 때만 결제한다(화면에 보인 금액과 다르게 결제되지 않게).
  * 쿠폰 (couponId 를 주면) — 같은 트랜잭션에서 잠그고 「쓸 수 있는」지 다시 본 뒤(src/lib/db/coupons.ts USABLE_COUPON_SQL),
  * 줄마다 깎을 금액을 src/lib/coupons.ts couponLineDiscounts 와 같은 식으로 센다 (총액은 차수 번호 순으로 채운다 — 합계는 순서와 상관없다).
  * 결제 줄 coupon_discount · paid_amount, 결제 coupon_discount · paid_amount 에 반영하고,
  * 쿠폰은 「사용」 · used_at · payment_id · (과목 쿠폰이면) payment_item_id · discount_amount 를 남긴다 — LMS 결제 상세 「이 결제에 쓴 쿠폰」.
  */
-export async function createPaidPayment(input: {
+export async function createPaidPayment(input: Parameters<typeof createPaidPaymentOnce>[0]): Promise<CreatePaymentResult> {
+  return retryDeadlock(() => createPaidPaymentOnce(input));
+}
+
+async function createPaidPaymentOnce(input: {
   memberId: number;
   classIds: number[];
   method: PaymentMethodKey;
   isMobile: boolean;
   couponId: number | null;
+  expectedTotal?: number | null;
 }): Promise<CreatePaymentResult> {
   const ids = [...new Set(input.classIds.filter((id) => Number.isInteger(id) && id > 0))];
   if (ids.length === 0) return { ok: false, blocked: [] };
@@ -71,6 +83,7 @@ export async function createPaidPayment(input: {
     .input("mobile", sql.Bit, input.isMobile)
     .input("memo", sql.NVarChar(1000), ADMIN_MEMO)
     .input("coupon", sql.Int, input.couponId)
+    .input("expected", sql.BigInt, input.expectedTotal ?? null)
     .query<{ result: string; paymentId: number | null; classId: number | null }>(`
       SET XACT_ABORT ON;
       BEGIN TRANSACTION;
@@ -78,6 +91,8 @@ export async function createPaidPayment(input: {
       DECLARE @want TABLE (id INT PRIMARY KEY);
       INSERT INTO @want (id)
         SELECT DISTINCT TRY_CAST(value AS INT) FROM STRING_SPLIT(@ids, ',') WHERE TRY_CAST(value AS INT) IS NOT NULL;
+      -- 장바구니 줄부터 잠근다 (LMS 장바구니 쿠폰 발행 · 삭제와 같은 순서: 장바구니 → 쿠폰)
+      DECLARE @cartLock INT = (SELECT COUNT(*) FROM dbo.cart_items WITH (UPDLOCK, HOLDLOCK) WHERE member_id = @m);
       -- 1-0. 장바구니에서 강의계획서를 열어 보지 않은 차수 (@unread)
       ${SYLLABUS_UNREAD_SQL}
 
@@ -92,7 +107,8 @@ export async function createPaidPayment(input: {
             WHEN EXISTS (SELECT 1 FROM dbo.enrollments e WITH (UPDLOCK, HOLDLOCK)
                          WHERE e.class_id = cl.class_id AND e.member_id = @m AND e.status <> N'수강 취소') THEN N'applied'
             WHEN EXISTS (SELECT 1 FROM dbo.payment_items pi JOIN dbo.payments p ON p.payment_id = pi.payment_id
-                         WHERE p.member_id = @m AND pi.class_id = cl.class_id AND pi.status IN (N'입금 대기', N'결제 완료')) THEN N'applied'
+                         WHERE p.member_id = @m AND ((pi.class_id = cl.class_id AND pi.status IN (N'입금 대기', N'결제 완료'))
+                              OR (pi.status = N'입금 대기' AND EXISTS (SELECT 1 FROM dbo.classes x WHERE x.class_id = pi.class_id AND x.course_id = cl.course_id)))) THEN N'applied'
             -- 같은 과목(다른 학기 · 다른 반 포함)을 수강 취소 말고 수강한 적이 있거나, 같은 과목 두 반을 한 번에 결제 (옛 pay_run std_mas_cnt <> 0
             -- 「이미 신청된 과목이 포함되었습니다. 장바구니에서 삭제 후 다시 시도해 주세요.」)
             WHEN EXISTS (SELECT 1 FROM dbo.enrollments e JOIN dbo.classes x ON x.class_id = e.class_id
@@ -121,17 +137,31 @@ export async function createPaidPayment(input: {
         RETURN;
       END
 
-      -- 1-2. 쿠폰 — 잠그고 쓸 수 있는지 다시 본 뒤 줄마다 깎을 금액
+      -- 1-2. 과목(장바구니) 쿠폰 — 차수마다 가장 많이 깎이는 한 장이 저절로 (같으면 먼저 받은 것)
+      DECLARE @cc TABLE (class_id INT PRIMARY KEY, coupon_id INT NOT NULL, disc INT NOT NULL);
+      INSERT INTO @cc (class_id, coupon_id, disc)
+        SELECT x.class_id, x.coupon_id, x.disc FROM (
+          SELECT c.class_id, cp.coupon_id, d.disc, ROW_NUMBER() OVER (PARTITION BY c.class_id ORDER BY d.disc DESC, cp.coupon_id) AS rn
+          FROM @c c
+          JOIN dbo.coupons cp WITH (UPDLOCK, HOLDLOCK) ON cp.member_id = @m AND cp.class_id = c.class_id
+          JOIN dbo.coupon_masters cm ON cm.master_id = cp.master_id
+          CROSS APPLY (SELECT CASE WHEN cm.discount_value < 0 THEN 0 ELSE cm.discount_value END AS v) v
+          CROSS APPLY (SELECT CASE WHEN cm.discount_type = N'율'
+              THEN CAST(CAST(c.fee AS BIGINT) * CASE WHEN v.v > 100 THEN 100 ELSE v.v END / 100 AS INT)
+              ELSE CASE WHEN v.v < c.fee THEN v.v ELSE c.fee END END AS disc) d
+          WHERE cm.scope = N'과목' AND ${USABLE_COUPON_SQL}
+        ) x WHERE x.rn = 1 AND x.disc > 0;
+      UPDATE c SET disc = k.disc FROM @c c JOIN @cc k ON k.class_id = c.class_id;
+
+      -- 1-3. 주문 쿠폰 — 잠그고 쓸 수 있는지 다시 본 뒤 줄마다 깎을 금액. 과목 쿠폰이 하나라도 붙었으면 쓸 수 없다
       IF @coupon IS NOT NULL
       BEGIN
-        DECLARE @cscope NVARCHAR(10), @ctype NVARCHAR(10), @cval INT, @cclass INT;
-        SELECT @cscope = cm.scope, @ctype = cm.discount_type, @cval = cm.discount_value, @cclass = cp.class_id
+        DECLARE @ctype NVARCHAR(10), @cval INT;
+        SELECT @ctype = cm.discount_type, @cval = cm.discount_value
           FROM dbo.coupons cp WITH (UPDLOCK, HOLDLOCK)
           JOIN dbo.coupon_masters cm ON cm.master_id = cp.master_id
-          WHERE cp.coupon_id = @coupon AND cp.member_id = @m
-            AND cp.status = N'미사용' AND cp.expires_on >= ${KST_TODAY} AND cm.is_active = 1
-            AND (cm.expire_type <> N'기간' OR cm.start_date IS NULL OR cm.start_date <= ${KST_TODAY});
-        IF @ctype IS NULL OR (@cscope = N'과목' AND NOT EXISTS (SELECT 1 FROM @c WHERE class_id = @cclass))
+          WHERE cp.coupon_id = @coupon AND cp.member_id = @m AND cm.scope = N'주문' AND ${USABLE_COUPON_SQL};
+        IF @ctype IS NULL OR EXISTS (SELECT 1 FROM @cc)
         BEGIN
           ROLLBACK TRANSACTION;
           SELECT N'coupon' AS result, CAST(NULL AS INT) AS paymentId, CAST(NULL AS INT) AS classId;
@@ -139,7 +169,7 @@ export async function createPaidPayment(input: {
         END
         DECLARE @rate BIGINT = CASE WHEN @cval > 100 THEN 100 WHEN @cval < 0 THEN 0 ELSE @cval END;
         DECLARE @val INT = CASE WHEN @cval < 0 THEN 0 ELSE @cval END;
-        IF @cscope = N'주문' AND @ctype = N'총액'
+        IF @ctype = N'총액'
         BEGIN
           -- 총액: 차수 번호 순으로 남은 할인액을 채운다
           ;WITH o AS (SELECT class_id, SUM(CAST(fee AS BIGINT)) OVER (ORDER BY class_id ROWS UNBOUNDED PRECEDING) - fee AS before FROM @c)
@@ -149,10 +179,16 @@ export async function createPaidPayment(input: {
         ELSE
         BEGIN
           UPDATE @c SET disc = CASE
-            WHEN @cscope = N'과목' AND class_id <> @cclass THEN 0
             WHEN @ctype = N'율' THEN CAST(CAST(fee AS BIGINT) * @rate / 100 AS INT)
-            ELSE CASE WHEN @val < fee THEN @val ELSE fee END END;   -- 과목당 · 과목 쿠폰 총액
+            ELSE CASE WHEN @val < fee THEN @val ELSE fee END END;   -- 과목당
         END
+      END
+
+      IF @expected IS NOT NULL AND (SELECT SUM(CAST(fee - disc AS BIGINT)) FROM @c) <> @expected
+      BEGIN
+        ROLLBACK TRANSACTION;
+        SELECT N'changed' AS result, CAST(NULL AS INT) AS paymentId, CAST(NULL AS INT) AS classId;
+        RETURN;
       END
 
       -- 2. 결제 · 결제 항목 (모두 결제 완료)
@@ -173,31 +209,25 @@ export async function createPaidPayment(input: {
       -- 2-2. 쓴 쿠폰 기록 (LMS 결제 상세 「이 결제에 쓴 쿠폰」)
       IF @coupon IS NOT NULL
         UPDATE dbo.coupons
-          SET status = N'사용', used_at = SYSDATETIME(), payment_id = @pid,
-              payment_item_id = CASE WHEN @cscope = N'과목' THEN (SELECT item_id FROM @items WHERE class_id = @cclass) END,
-              discount_amount = (SELECT SUM(disc) FROM @c)
+          SET status = N'사용', used_at = SYSDATETIME(), payment_id = @pid, discount_amount = (SELECT SUM(disc) FROM @c)
           WHERE coupon_id = @coupon;
+      UPDATE cp SET status = N'사용', used_at = SYSDATETIME(), payment_id = @pid, payment_item_id = i.item_id, discount_amount = k.disc
+        FROM dbo.coupons cp JOIN @cc k ON k.coupon_id = cp.coupon_id JOIN @items i ON i.class_id = k.class_id;
 
-      -- 3. 수강 (수강 대기) — 예전에 수강 취소한 줄은 되살리고, 없으면 새로
+      -- 3. 수강 (수강 중 — 결제가 끝났으므로) — 예전에 수강 취소한 줄은 되살리고, 없으면 새로. 강의실은 수강 기간이 되어야 열린다(roomGate)
       --    되살린 수강은 반 · 성적 기준을 다시 정한다 (잠금 순서: enrollments 다음 enrollment_grading)
       DECLARE @revived TABLE (enrollment_id INT PRIMARY KEY);
-      UPDATE e SET status = N'수강 대기', payment_item_id = i.item_id, division_id = NULL, division_assigned_at = NULL
+      UPDATE e SET status = N'수강 중', payment_item_id = i.item_id, division_id = NULL, division_assigned_at = NULL
         OUTPUT inserted.enrollment_id INTO @revived
         FROM dbo.enrollments e JOIN @items i ON i.class_id = e.class_id
         WHERE e.member_id = @m AND e.status = N'수강 취소';
       ${RESET_ENROLLMENT_GRADING_SQL("e.enrollment_id IN (SELECT enrollment_id FROM @revived)")}
       INSERT INTO dbo.enrollments (class_id, member_id, status, payment_item_id)
-        SELECT i.class_id, @m, N'수강 대기', i.item_id FROM @items i
+        SELECT i.class_id, @m, N'수강 중', i.item_id FROM @items i
         WHERE NOT EXISTS (SELECT 1 FROM dbo.enrollments e WHERE e.class_id = i.class_id AND e.member_id = @m);
 
-      -- 3-2. 반 배정 (DB 046 — 옛 pay_run: 1반부터 「반 수강생 + 1 ≤ 반 정원」인 첫 반, 없으면 결제를 막음)
+      -- 3-2. 반 배정 (DB 046 · 옛 cls_div_auto.asp — 자리 있는 첫 반 → 새 반 → 가장 적은 반, 결제는 막지 않음)
       ${ASSIGN_DIVISIONS_SQL("e.member_id = @m AND e.payment_item_id IN (SELECT item_id FROM @items)")}
-      IF @divFail IS NOT NULL
-      BEGIN
-        ROLLBACK TRANSACTION;
-        SELECT @divFail AS result, CAST(NULL AS INT) AS paymentId, @divFailClass AS classId;
-        RETURN;
-      END
       -- 3-3. 성적 기준 복사 (DB 047 — 옛 pay_run 의 STD_SC: 그 과목의 성적 기준을 수강마다 복사, 나중에 과목 기준을 바꿔도 그대로)
       ${syncEnrollmentGradingSql("e.member_id = @m AND e.payment_item_id IN (SELECT item_id FROM @items)")}
 
@@ -210,6 +240,7 @@ export async function createPaidPayment(input: {
   const rows = r.recordset;
   if (rows[0]?.result === "ok" && rows[0].paymentId) return { ok: true, paymentId: rows[0].paymentId };
   if (rows[0]?.result === "coupon") return { ok: false, coupon: true };
+  if (rows[0]?.result === "changed") return { ok: false, changed: true };
   return {
     ok: false,
     blocked: rows

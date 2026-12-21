@@ -18,15 +18,22 @@ export interface CartRow {
   syllabusRead: boolean;
 }
 
-/** 회원이 담은 차수 — 담은 순서대로, 강의계획서를 열어 봤는지와 함께 */
+/** 장바구니 순서 — 옛 cart.asp 와 같은 학기 > 차수 > 과목명. 강의계획서 이전/다음도 이 순서다 (옛 inc/study_plan.asp, 2026-12-16) */
+const CART_ORDER = `s.year, s.term, s.round_no, s.semester_id, co.name, cl.class_id`;
+const CART_FROM = `dbo.cart_items c
+      JOIN dbo.classes cl ON cl.class_id = c.class_id
+      JOIN dbo.semesters s ON s.semester_id = cl.semester_id
+      JOIN dbo.courses co ON co.course_id = cl.course_id`;
+
+/** 회원이 담은 차수 — 학기 > 차수 > 과목명 순서로, 강의계획서를 열어 봤는지와 함께 */
 export async function readCartRows(memberId: number): Promise<CartRow[]> {
   const pool = await getPool();
   const r = await pool.request().input("m", sql.Int, memberId).query<CartRow>(`
     IF ${HAS_SYLLABUS}
-      EXEC sp_executesql N'SELECT class_id AS classId, CAST(CASE WHEN syllabus_read_at IS NULL THEN 0 ELSE 1 END AS BIT) AS syllabusRead
-        FROM dbo.cart_items WHERE member_id = @m ORDER BY created_at, cart_item_id', N'@m INT', @m = @m;
+      EXEC sp_executesql N'SELECT c.class_id AS classId, CAST(CASE WHEN c.syllabus_read_at IS NULL THEN 0 ELSE 1 END AS BIT) AS syllabusRead
+        FROM ${CART_FROM} WHERE c.member_id = @m ORDER BY ${CART_ORDER}', N'@m INT', @m = @m;
     ELSE
-      SELECT class_id AS classId, CAST(1 AS BIT) AS syllabusRead FROM dbo.cart_items WHERE member_id = @m ORDER BY created_at, cart_item_id;`);
+      SELECT c.class_id AS classId, CAST(1 AS BIT) AS syllabusRead FROM ${CART_FROM} WHERE c.member_id = @m ORDER BY ${CART_ORDER};`);
   return r.recordset.map((row) => ({ classId: row.classId, syllabusRead: Boolean(row.syllabusRead) }));
 }
 
@@ -71,43 +78,30 @@ export const SYLLABUS_UNREAD_SQL = `
             WHERE c.member_id = @m AND c.class_id = v.id AND c.syllabus_read_at IS NOT NULL)',
           N'@m INT, @ids NVARCHAR(MAX)', @m = @m, @ids = @ids;`;
 
-/** 한 학기 · 한 해에 신청할 수 있는 과목 수 — 넘으면 확인을 받고 담는다 (옛 lectClsList.asp addCart: 한학기 8과목(24학점), 년간 14과목(42학점)) */
-export const TERM_LIMIT = 8;
-export const YEAR_LIMIT = 14;
-
 /** 담기 전에 막는 까닭 (옛 lectClsList.asp · ajaxChkCart.asp)
  *  - sameInCart: 같은 과목의 다른 반이 장바구니에 있거나 같이 골랐음 (옛 exists_cart → 「동일한 과목을 신청한 내역이 있습니다.」)
- *  - applied: 그 차수를 이미 결제(입금 대기 · 결제 완료)했음 (옛 exists_std_mas → 같은 문구)
+ *  - applied: 그 차수를 이미 결제(입금 대기 · 결제 완료)했거나, 같은 과목의 다른 반이 입금 대기임
+ *    (옛 사이트는 무통장이면 입금 전에도 STD_MAS 를 「수강 대기」로 만들어 같은 과목을 막았다 — pay_run std_stat 004001)
  *  - taken: 같은 과목을 (다른 학기라도) 수강한 내역이 있음 — 수강 취소는 뺌 (옛 STD_MAS std_stat <> 004005 → 「동일한 과목을 수강한 내역이 있습니다.」)
  */
 export type CartBlockReason = "sameInCart" | "applied" | "taken";
 
-export interface CartAddCheck {
-  blocked: { classId: number; reason: CartBlockReason }[];
-  /** 한 학기 8과목 · 한 해 14과목을 넘는가 (막지 않고 확인을 받는다) */
-  overLimit: boolean;
-}
-
 /**
  * 담기 전 검사 — 고른 차수(이미 장바구니에 있는 차수는 빼고 준다)를 회원의 수강 · 결제 · 장바구니와 견준다.
- * 한 학기 · 한 해 과목 수(옛 ajaxChkCart.asp): 올해(한국 날짜의 연도) 수강(수강 취소 뺌) 가운데 같은 학기(1 · 2 · 3학기) 수
- * + 그 학사일정 차수에 이미 담은 수 + 이번에 담을 수 > 8, 또는 올해 수강 수 + 그 차수에 담은 수 + 이번에 담을 수 > 14.
+ * 한 학기 8과목 · 한 해 14과목을 넘으면 묻던 확인은 원본이 2026-10-02 교육원 요청으로 뺐다(lectClsList.asp addCart) — 세지 않는다.
  */
-export async function checkCartAdd(memberId: number, classIds: number[]): Promise<CartAddCheck> {
+export async function checkCartAdd(memberId: number, classIds: number[]): Promise<{ classId: number; reason: CartBlockReason }[]> {
   const ids = classIds.filter((id) => Number.isInteger(id) && id > 0);
-  if (ids.length === 0) return { blocked: [], overLimit: false };
+  if (ids.length === 0) return [];
   const pool = await getPool();
   const r = await pool
     .request()
     .input("m", sql.Int, memberId)
     .input("ids", sql.NVarChar(sql.MAX), ids.join(","))
-    .input("termMax", sql.Int, TERM_LIMIT)
-    .input("yearMax", sql.Int, YEAR_LIMIT)
-    .query<{ classId: number; reason: CartBlockReason | null; overLimit: boolean }>(`
+    .query<{ classId: number; reason: CartBlockReason | null }>(`
       DECLARE @want TABLE (id INT PRIMARY KEY);
       INSERT INTO @want (id)
         SELECT DISTINCT TRY_CAST(value AS INT) FROM STRING_SPLIT(@ids, ',') WHERE TRY_CAST(value AS INT) IS NOT NULL;
-      DECLARE @year INT = YEAR(DATEADD(HOUR, 9, SYSUTCDATETIME()));
       SELECT cl.class_id AS classId,
         CASE
           WHEN EXISTS (SELECT 1 FROM dbo.cart_items ci JOIN dbo.classes x ON x.class_id = ci.class_id
@@ -115,32 +109,14 @@ export async function checkCartAdd(memberId: number, classIds: number[]): Promis
             OR EXISTS (SELECT 1 FROM @want w2 JOIN dbo.classes x ON x.class_id = w2.id
                        WHERE x.course_id = cl.course_id AND w2.id <> cl.class_id) THEN N'sameInCart'
           WHEN EXISTS (SELECT 1 FROM dbo.payment_items pi JOIN dbo.payments p ON p.payment_id = pi.payment_id
-                       WHERE p.member_id = @m AND pi.class_id = cl.class_id AND pi.status IN (N'입금 대기', N'결제 완료')) THEN N'applied'
+                       WHERE p.member_id = @m AND ((pi.class_id = cl.class_id AND pi.status IN (N'입금 대기', N'결제 완료'))
+                              OR (pi.status = N'입금 대기' AND EXISTS (SELECT 1 FROM dbo.classes x WHERE x.class_id = pi.class_id AND x.course_id = cl.course_id)))) THEN N'applied'
           WHEN EXISTS (SELECT 1 FROM dbo.enrollments e JOIN dbo.classes x ON x.class_id = e.class_id
                        WHERE e.member_id = @m AND x.course_id = cl.course_id AND e.status <> N'수강 취소') THEN N'taken'
-        END AS reason,
-        CAST(CASE WHEN
-            ISNULL((SELECT COUNT(*) FROM dbo.enrollments e JOIN dbo.classes x ON x.class_id = e.class_id
-                      JOIN dbo.semesters es ON es.semester_id = x.semester_id
-                    WHERE e.member_id = @m AND e.status <> N'수강 취소' AND es.term IS NOT NULL AND es.term = s.term
-                      AND COALESCE(es.year, YEAR(es.study_start)) = @year), 0) + incart.n + toadd.n > @termMax
-          OR (SELECT COUNT(*) FROM dbo.enrollments e JOIN dbo.classes x ON x.class_id = e.class_id
-                JOIN dbo.semesters es ON es.semester_id = x.semester_id
-              WHERE e.member_id = @m AND e.status <> N'수강 취소' AND COALESCE(es.year, YEAR(es.study_start)) = @year)
-             + incart.n + toadd.n > @yearMax
-        THEN 1 ELSE 0 END AS BIT) AS overLimit
+        END AS reason
       FROM dbo.classes cl
-      JOIN dbo.semesters s ON s.semester_id = cl.semester_id
-      CROSS APPLY (SELECT COUNT(*) AS n FROM dbo.cart_items ci JOIN dbo.classes x ON x.class_id = ci.class_id
-                   WHERE ci.member_id = @m AND x.semester_id = cl.semester_id) incart
-      CROSS APPLY (SELECT COUNT(*) AS n FROM @want w3 JOIN dbo.classes x ON x.class_id = w3.id
-                   WHERE x.semester_id = cl.semester_id
-                     AND NOT EXISTS (SELECT 1 FROM dbo.cart_items ci WHERE ci.member_id = @m AND ci.class_id = w3.id)) toadd
       WHERE cl.class_id IN (SELECT id FROM @want);`);
-  return {
-    blocked: r.recordset.filter((row) => row.reason).map((row) => ({ classId: row.classId, reason: row.reason as CartBlockReason })),
-    overLimit: r.recordset.some((row) => Boolean(row.overLimit)),
-  };
+  return r.recordset.filter((row) => row.reason).map((row) => ({ classId: row.classId, reason: row.reason as CartBlockReason }));
 }
 
 /**

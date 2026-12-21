@@ -8,6 +8,8 @@
  *   과목당 : 줄마다 min(값, 금액)
  *   총액   : 줄 순서대로 남은 할인액을 채운다 (min(남은 값, 금액))
  *   과목 쿠폰은 그 차수 줄 하나에만 위 식(율 · 총액)을 쓴다.
+ * 과목(장바구니) 쿠폰은 고르지 않아도 과목마다 한 장씩 저절로 적용되고, 하나라도 적용되면 주문 쿠폰은 쓰지 않는다
+ * (옛 user/lect/cart.asp · pay.asp — CART_CPN 이 붙은 줄은 늘 할인가로 세고 「보유한 쿠폰」 칸을 숨겼다).
  */
 
 /** 쿠폰 번호 모양 — LMS 「쿠폰 관리」와 같이 영문 대문자 · 숫자 · 하이픈 30자까지 */
@@ -38,6 +40,32 @@ export function couponDiscountLabel(type: CouponDiscountType, value: number): st
   if (type === "율") return `${value}% 할인`;
   if (type === "과목당") return `과목당 ${won} 할인`;
   return `${won} 할인`;
+}
+
+/** 과목 쿠폰이 저절로 붙은 줄 */
+export interface AppliedCourseCoupon {
+  classId: number;
+  couponId: number;
+  name: string;
+  discount: number;
+}
+
+/**
+ * 저절로 적용할 과목 쿠폰 — 차수마다 가장 많이 깎이는 한 장 (같으면 먼저 받은 것). 서버(src/lib/db/payments.ts 1-2)가 같은 규칙을 SQL 로 쓴다.
+ */
+export function pickCourseCoupons(coupons: UsableCoupon[], lines: { classId: number | null; fee: number }[]): AppliedCourseCoupon[] {
+  return lines.flatMap((line) => {
+    if (line.classId === null) return [];
+    let best: AppliedCourseCoupon | null = null;
+    for (const c of coupons) {
+      if (c.scope !== "과목" || c.classId !== line.classId) continue;
+      const discount = couponLineDiscounts(c, [line])[0];
+      if (discount > 0 && (!best || discount > best.discount || (discount === best.discount && c.couponId < best.couponId))) {
+        best = { classId: line.classId, couponId: c.couponId, name: c.name, discount };
+      }
+    }
+    return best ? [best] : [];
+  });
 }
 
 /**

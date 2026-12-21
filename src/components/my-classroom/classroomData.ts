@@ -24,8 +24,6 @@ export interface Course {
   entryBlocked?: string;
   /** 복습할 수 없는 까닭 (DB 만 — 복습 기간 밖) */
   reviewBlocked?: string;
-  /** 실습 과목: 사전 서류 1 · 2차 묶음이 모두 「완료」인지 (옛 pra_f_stat · pra_s_stat — 강의실 입장 조건) */
-  preDocsComplete?: boolean;
   /** 반이 배정됐는지 (DB 만 — 미배정이면 교강사 칸에 「반 미배정」) */
   hasDivision?: boolean;
   /** 실습 과목 강의실 카드 (DB 만 — 옛 stdPraView.asp) */
@@ -43,6 +41,8 @@ export interface Course {
   grade?: GradeResult;
   /** DB 수강 상태 (수강 대기 · 수강 중 · 수료 · 미수료) — 샘플은 없음 */
   status?: string;
+  /** 학기 수강 기간이 아직 시작 안 됨 (DB) */
+  notStarted?: boolean;
 }
 
 /** 실습 평가회 한 칸 — 출석했나 · 출석 날짜 · 관리자가 정한 일시(DB 036) */

@@ -6,7 +6,7 @@
  *   차시(전체) = 콘텐츠 차시 수 + (그 반의 중간 · 기말 수 × 한 주 분량)
  *   출석 차시   = 다 본 차시(쪽을 모두 마침) + 낸 시험 수 × 한 주 분량
  *   결석 차시   = 주차 학습 기간이 끝났는데 다 안 본 차시 + 마감이 지났는데 안 낸 시험 수 × 한 주 분량
- *   주차 학습 기간 = 옛 주차표(CalculateWeeks) — 1~7주차 · 9~14주차는 열린 날부터 14일, 8 · 15주차(시험 주)는 그 주 끝날 18:00 까지
+ *   주차 학습 기간 = 옛 주차표(CalculateWeeks) — 주마다 7일 간격으로 열리고, 보통 주는 열린 날부터 14일, 8 · 15주차(시험 주)는 열린 날 + 4일 18:00 까지
  *                   (홈페이지 src/lib/db/lessons.ts WEEK_START · WEEK_END, 관리자 courseAdmin.ts weekRanges 와 같은 공식)
  *   쪽이 없는 차시는 세지 않는다(학습할 것이 없음).
  *
@@ -17,9 +17,9 @@
 /** 한국 시각 지금 (주차 기간은 한국 날짜로 정해진다) */
 export const KST_NOW = "DATEADD(HOUR, 9, SYSUTCDATETIME())";
 
-/** 그 주차가 열리는 날 (s.study_start 기준, 15주) */
+/** 그 주차가 열리는 날 (s.study_start 기준) — 옛 솔비스가 11월에 고친 공식: 시험 주는 시작 +49 · +98일, 9주차는 +56일 */
 export const WEEK_START = (week: string, start: string) =>
-  `DATEADD(DAY, CASE WHEN ${week} < 8 THEN 7 * (${week} - 1) WHEN ${week} = 8 OR ${week} >= 15 THEN 7 * ${week} - 6 ELSE 7 * ${week} - 9 END, CAST(${start} AS DATE))`;
+  `DATEADD(DAY, 7 * (${week} - 1), CAST(${start} AS DATE))`;
 
 /** 그 주차 학습 기간이 끝나는 때 (한국 시각, 이 시각 전까지) */
 export const WEEK_END = (week: string, start: string) =>

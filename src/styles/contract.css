@@ -1,5 +1,5 @@
 /* 업체 연결 전 화면 (결제창 · 본인 인증 · 간편 로그인 · 시험 보안 프로그램) */
-.cs-dialog { width: min(520px, calc(100vw - var(--space-32))); max-height: calc(100dvh - var(--space-48)); margin: auto; padding: 0; border: 0; border-radius: var(--radius-16); background: var(--color-bg-default); color: var(--color-text-default); box-shadow: var(--shadow-float-lg); overflow: hidden; }
+.cs-dialog { text-align: left; white-space: normal; width: min(520px, calc(100vw - var(--space-32))); max-height: calc(100dvh - var(--space-48)); margin: auto; padding: 0; border: 0; border-radius: var(--radius-16); background: var(--color-bg-default); color: var(--color-text-default); box-shadow: var(--shadow-float-lg); overflow: hidden; }
 .cs-dialog[open] { display: flex; flex-direction: column; }
 .cs-dialog::backdrop { background: var(--color-bg-overlay); }
 .cs-head { display: flex; align-items: center; justify-content: space-between; padding: var(--space-20) var(--space-24) var(--space-12); }
@@ -47,6 +47,23 @@
 .cs-purpose span { flex: none; font-variant-numeric: tabular-nums; }
 .cs-wait { margin: 0; padding: var(--space-32) var(--space-16); border-radius: var(--radius-12); background: var(--color-bg-surface); font-size: 14px; line-height: 1.6; text-align: center; word-break: keep-all; color: var(--color-text-secondary); }
 .cs-wait strong { display: block; margin-bottom: var(--space-8); font-size: 16px; font-weight: 700; color: var(--color-text-strong); }
+
+/* 무통장입금 유의사항 · 간편 상담신청 창 */
+.cs-notice { font-size: 14px; line-height: 1.6; word-break: keep-all; color: var(--color-text-default); }
+.cs-notice p { margin: 0; }
+.cs-notice ul { margin: var(--space-12) 0; padding: var(--space-16) var(--space-16) var(--space-16) var(--space-32); border-radius: var(--radius-8); background: var(--color-bg-surface); font-weight: 600; color: var(--color-text-strong); list-style: disc; }
+.cs-body .ex-pay-error { margin: 0; font-size: 14px; line-height: 1.5; color: var(--color-text-danger); }
+.cs-form { display: flex; flex-direction: column; gap: var(--space-16); }
+.cs-agree { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.cs-agree button { padding: 0; border: 0; background: none; font-size: 13px; color: var(--color-text-secondary); text-decoration: underline; cursor: pointer; }
+.cs-hidden { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+
+/* 실습기관 「실습 신청」 창 */
+.cs-note:focus { outline: none; }
+.poa-hope { display: grid; grid-template-columns: 1fr 1fr auto; align-items: center; gap: var(--space-8); }
+.poa-agree { margin: var(--space-8) 0 0; font-size: 12px; line-height: 1.6; color: var(--color-text-secondary); word-break: keep-all; }
+.poa-agree a { text-decoration: underline; }
+.cs-foot .poa-wide { flex: 2 1 0; }
 
 /* 시험 보안 프로그램 (시험 유의사항 창) */
 .cs-steps { display: flex; flex-direction: column; gap: var(--space-12); margin: var(--space-16) 0 0; padding: 0; list-style: none; }

@@ -7,9 +7,10 @@ import { submitPayment } from "@/app/course-registration/payment/actions";
 import { registerCoupon } from "@/app/my-page/coupons/actions";
 import PaymentWindow from "@/components/contract/PaymentWindow";
 import { useMobileMenu } from "@/components/layout/MobileMenuContext";
-import { couponDiscountLabel, couponLineDiscounts } from "@/lib/coupons";
+import { couponDiscountLabel, couponLineDiscounts, pickCourseCoupons } from "@/lib/coupons";
 import { courseCategoryTabs, findCourseByName, formatPrice, type CartData } from "../courseData";
 import MajorBadges from "../MajorBadges";
+import BankNotice from "./BankNotice";
 import { payMethods, sampleCoupons, type PayMethod } from "./extraData";
 
 /** 과목이 속한 과정 이름 (수강신청 과목 구분 탭 이름과 같음, 예: 사회복지사) */
@@ -21,7 +22,8 @@ const courseLabel = (name: string) => {
 /**
  * 결제하기: 수강신청 과목 · 쿠폰 할인 · 결제 수단 · 약관 동의 · 최종 결제 금액.
  * 과목은 data (DB 차수 또는 샘플). DB 는 「결제하기」를 누르면 바로 결제 완료로 남는다 (PG 나이스페이 연결 전 — actions.ts).
- * 쿠폰 — DB 는 그 회원이 지금 쓸 수 있는 쿠폰(data.coupons) 중 하나. 과목 쿠폰은 그 과목이 이 결제에 있을 때만 고를 수 있다.
+ * 쿠폰 — 과목(장바구니) 쿠폰은 그 과목이 이 결제에 있으면 저절로 모두 적용되고, 하나라도 적용되면 주문 쿠폰 고르기를 숨긴다(옛 pay.asp).
+ *   과목 쿠폰이 없으면 그 회원이 지금 쓸 수 있는 주문 쿠폰(data.coupons) 중 하나를 고른다.
  *   할인액 미리 보기는 src/lib/coupons.ts couponLineDiscounts — 결제할 때 서버가 같은 식으로 다시 센다.
  *   쿠폰 번호를 넣으면 바로 받아서(마이페이지 쿠폰 등록과 같은 액션) 목록이 새로 그려진다.
  */
@@ -42,9 +44,9 @@ export default function PaymentForm({
   // 마감 · 신청 기간이 지난 차수는 보여 주되 결제 금액 · 결제 대상에서 뺀다
   const courses = data.items;
   const payable = courses.filter((c) => c.available);
-  const dbCoupons = (data.coupons ?? []).filter(
-    (c) => c.scope === "주문" || payable.some((p) => p.classId !== null && p.classId === c.classId),
-  );
+  const lines = payable.map((p) => ({ classId: p.classId, fee: p.fee }));
+  const courseCoupons = isDb ? pickCourseCoupons(data.coupons ?? [], lines) : [];
+  const dbCoupons = (data.coupons ?? []).filter((c) => c.scope === "주문");
   const [couponId, setCouponId] = useState(sampleCoupons[0].id);
   /** DB 쿠폰 — 고른 쿠폰 번호 (안 쓰면 "") */
   const [dbCouponId, setDbCouponId] = useState("");
@@ -57,16 +59,17 @@ export default function PaymentForm({
   /** 결제하지 못한 까닭 — 결제 버튼 위에 보인다 */
   const [payError, setPayError] = useState<string | null>(null);
   const [isWindowOpen, setIsWindowOpen] = useState(false);
+  const [isBankNoticeOpen, setIsBankNoticeOpen] = useState(false);
   const { isOpen: isSidebarOpen } = useMobileMenu();
   const router = useRouter();
 
   const listTotal = payable.reduce((sum, course) => sum + course.listPrice, 0);
   const totalFee = payable.reduce((sum, course) => sum + course.fee, 0);
   const coupon = sampleCoupons.find((c) => c.id === couponId) ?? sampleCoupons[0];
-  const dbCoupon = dbCoupons.find((c) => String(c.couponId) === dbCouponId) ?? null;
+  const dbCoupon = courseCoupons.length > 0 ? null : (dbCoupons.find((c) => String(c.couponId) === dbCouponId) ?? null);
   const dbDiscount = dbCoupon
-    ? couponLineDiscounts(dbCoupon, payable.map((p) => ({ classId: p.classId, fee: p.fee }))).reduce((s, d) => s + d, 0)
-    : 0;
+    ? couponLineDiscounts(dbCoupon, lines).reduce((s, d) => s + d, 0)
+    : courseCoupons.reduce((s, c) => s + c.discount, 0);
   const discount = isDb ? dbDiscount : coupon.discount(totalFee);
   const finalAmount = Math.max(totalFee - discount, 0);
   const methodInfo = payMethods.find((m) => m.key === method) ?? payMethods[0];
@@ -94,11 +97,23 @@ export default function PaymentForm({
   const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setPayError(null);
-    if (preview) setIsWindowOpen(true);
-    else pay();
+    // 무통장입금은 대상자 안내를 먼저 (0원이면 그대로 — 옛 goPayMent)
+    if (method === "bank" && finalAmount > 0) setIsBankNoticeOpen(true);
+    else openPay(method);
   };
 
-  const pay = () => {
+  const openPay = (by: PayMethod) => {
+    if (preview) setIsWindowOpen(true);
+    else pay(by);
+  };
+
+  const chooseFromNotice = (by: "bank" | "vbank") => {
+    setIsBankNoticeOpen(false);
+    setMethod(by);
+    openPay(by);
+  };
+
+  const pay = (by: PayMethod = method) => {
     if (!isDb) {
       setPayError(`샘플 화면이라 ${methodInfo.label} 결제를 하지 않아요.`);
       return;
@@ -113,7 +128,7 @@ export default function PaymentForm({
     setPayError(null);
     startPaying(async () => {
       // 성공하면 서버가 결제 완료 화면으로 보낸다 — 돌아온 값은 실패일 때만
-      const result = await submitPayment(classIds, method, dbCoupon ? dbCoupon.couponId : null);
+      const result = await submitPayment(classIds, by, dbCoupon ? dbCoupon.couponId : null, finalAmount);
       if (result.needLogin) {
         router.push(`/member/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`);
         return;
@@ -141,10 +156,11 @@ export default function PaymentForm({
             ? "결제 대행사와 연결하기 전이라 실제로 돈이 나가지 않아요. 버튼을 누르면 시험용으로 「결제 완료」만 남아요."
             : "샘플 화면이라 버튼을 눌러도 결제되지 않아요."
         }
-        onPay={pay}
+        onPay={() => pay()}
         onClose={() => setIsWindowOpen(false)}
       />
     )}
+    {isBankNoticeOpen && <BankNotice onChoose={chooseFromNotice} onClose={() => setIsBankNoticeOpen(false)} />}
     <form method="post" className="ex-pay ex-pay--float" onSubmit={handleSubmit}>
       <div className="ex-pay-main">
         <section className="ex-box">
@@ -182,7 +198,24 @@ export default function PaymentForm({
           )}
         </section>
 
-        {/* 쿠폰 — DB: 쓸 수 있는 내 쿠폰 중 하나 (한 결제에 한 장) · 샘플: 퍼블리싱 샘플 쿠폰 */}
+        {/* 쿠폰 — DB: 과목 쿠폰은 저절로, 없으면 주문 쿠폰 중 하나 · 샘플: 퍼블리싱 샘플 쿠폰 */}
+        {courseCoupons.length > 0 ? (
+          <section className="ex-box">
+            <h2 className="ex-section-title">쿠폰 할인</h2>
+            <p className="ex-method-guide">과목에 붙은 쿠폰이 저절로 적용됐어요. 과목 쿠폰을 쓰는 결제에는 다른 쿠폰을 함께 쓸 수 없어요.</p>
+            <ul className="ex-order">
+              {courseCoupons.map((c) => (
+                <li key={c.couponId} className="ex-order-item">
+                  <span className="ex-order-name">
+                    <span className="ex-order-sub">{payable.find((p) => p.classId === c.classId)?.name}</span>
+                    {c.name}
+                  </span>
+                  <span className="ex-order-price">-{formatPrice(c.discount)}원</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : (
         <section className="ex-box">
           <h2 className="ex-section-title">쿠폰 할인</h2>
           <div className="ex-coupon">
@@ -195,7 +228,7 @@ export default function PaymentForm({
                 {dbCoupons.map((c) => (
                   <option key={c.couponId} value={String(c.couponId)}>
                     {c.name} · {couponDiscountLabel(c.discountType, c.discountValue)}
-                    {c.scope === "과목" ? ` · ${payable.find((p) => p.classId === c.classId)?.name ?? ""} 전용` : ""} ({c.expiresOn}까지)
+                    {" "}({c.expiresOn}까지)
                   </option>
                 ))}
               </select>
@@ -229,6 +262,7 @@ export default function PaymentForm({
             )}
           </div>
         </section>
+        )}
 
         <section className="ex-box">
           <h2 className="ex-section-title">결제 수단</h2>
@@ -265,21 +299,17 @@ export default function PaymentForm({
         <h2 className="ex-section-title">결제 금액</h2>
         <div className="ex-sum">
           <div className="ex-sum-row">
-            <span>총 수강료</span>
-            <strong>{formatPrice(isDb ? listTotal : totalFee)}원</strong>
+            <span>학습비 정가</span>
+            <strong>{formatPrice(listTotal)}원</strong>
           </div>
-          {isDb && listTotal > totalFee && (
-            <div className="ex-sum-row">
-              <span>할인</span>
-              <strong className="is-discount">-{formatPrice(listTotal - totalFee)}원</strong>
-            </div>
-          )}
-          {(!isDb || discount > 0) && (
-            <div className="ex-sum-row">
-              <span>쿠폰 할인</span>
-              <strong className="is-discount">-{formatPrice(discount)}원</strong>
-            </div>
-          )}
+          <div className="ex-sum-row">
+            <span>특별 할인가</span>
+            <strong>{formatPrice(totalFee)}원</strong>
+          </div>
+          <div className="ex-sum-row">
+            <span>쿠폰 적용가</span>
+            <strong className="is-discount">-{formatPrice(discount)}원</strong>
+          </div>
           <div className="ex-sum-total">
             <span>최종 결제 금액</span>
             <strong>{formatPrice(finalAmount)}원</strong>

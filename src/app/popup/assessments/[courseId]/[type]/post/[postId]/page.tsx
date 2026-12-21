@@ -49,7 +49,7 @@ export default async function DiscussionPostPage({
   if (roomBlocked) {
     return (
       <PopupShell title="토론" sub={la.courseName} footer={null}>
-        <RoomGateNotice message={roomBlocked} courseId={String(la.classId)} inPopup />
+        <RoomGateNotice message={roomBlocked} />
       </PopupShell>
     );
   }

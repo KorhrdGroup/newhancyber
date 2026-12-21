@@ -51,7 +51,7 @@ export async function uploadPracticeDoc(formData: FormData): Promise<PracticeUpl
     note = n || null;
   }
 
-  // 파일 칸 — 실습기관현황서는 세 칸(slot), 나머지는 서류 파일 하나
+  // 파일 칸 — 칸이 여럿인 서류면 slot 으로 고른다 (지금은 서류마다 하나)
   const slots = practiceSlotsFor(doc);
   const slot = formData.has("slot") ? slots.find((x) => x.key === formData.get("slot")) : slots[0];
   if (!slot) return fail("파일 종류를 찾을 수 없어요. 창을 닫고 다시 열어 주세요.");

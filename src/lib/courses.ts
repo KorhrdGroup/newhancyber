@@ -255,13 +255,35 @@ export async function getCartData(): Promise<CartData> {
   if (!member) return { source: "db", items: [], needLogin: true };
   const cart = await readCartRows(member.memberId);
   if (cart.length === 0) return { source: "db", items: [] };
-  const rows = await readCartClasses(cart.map((c) => c.classId));
+  const [rows, coupons] = await Promise.all([readCartClasses(cart.map((c) => c.classId)), listUsableCoupons(member.memberId)]);
   const byId = new Map(rows.map((r) => [r.classId, r]));
   const items = cart.flatMap((c) => {
     const row = byId.get(c.classId);
     return row ? [{ ...toCartItem(row), syllabusRead: c.syllabusRead }] : [];
   });
-  return { source: "db", items };
+  return { source: "db", items, coupons };
+}
+
+/** 장바구니에서 연 강의계획서 창의 과목 넘기기 — 장바구니 순서대로 (옛 inc/study_plan.asp mode CART) */
+export interface CartSyllabusNav {
+  items: { classId: number; name: string; read: boolean }[];
+  /** 지금 보는 과목의 자리 (0부터) */
+  index: number;
+}
+
+/** 로그인한 회원의 장바구니에 그 차수가 있을 때만. 못 읽으면 넘기기 없이 강의계획서만 보인다 */
+export async function getCartSyllabusNav(courseId: string): Promise<CartSyllabusNav | null> {
+  if (!isDbConfigured() || !/^\d{1,9}$/.test(courseId)) return null;
+  try {
+    const { items } = await getCartData();
+    const rows = items.flatMap((i) => (i.classId ? [{ classId: i.classId, name: i.name, read: i.syllabusRead !== false }] : []));
+    const index = rows.findIndex((r) => r.classId === Number(courseId));
+    return index < 0 ? null : { items: rows, index };
+  } catch (err) {
+    const e = err as { name?: string; number?: number };
+    console.error("장바구니 강의계획서 넘기기 읽기 실패", [e?.name, e?.number].filter(Boolean).join(" "));
+    return null;
+  }
 }
 
 // ── 결제하기 ─────────────────────────────────────────────

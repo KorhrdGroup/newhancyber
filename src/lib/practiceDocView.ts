@@ -9,8 +9,9 @@ export function practiceDocRows(e: PracticeEnrollment, docs: readonly (typeof PR
   return docs.map((d) => {
     const rec = e.docs[d.dbName];
     const state = practiceDocState(rec?.status);
-    const f = e.files.find((x) => x.docType === d.dbName) ?? null;
     const slots = practiceSlotsFor(d);
+    // 파일은 파일 종류 이름으로 찾는다 — 선정확인서는 서류 줄 이름(dbName)과 다르다
+    const f = e.files.find((x) => x.docType === slots[0].docType) ?? null;
     const have = slots.filter((s) => e.files.some((x) => x.docType === s.docType)).length;
     return {
       id: d.id,

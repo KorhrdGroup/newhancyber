@@ -8,14 +8,14 @@ import { getPool, sql } from "./client";
  * 규칙은 044 파일 맨 위 주석(옛 PRA_CONT · PRA_COMM): 서류마다 상태 하나 · 쓰는 파일 하나(replaced_at IS NULL).
  * 학습자가 올리면 미제출 · 제출 → 제출, 수정요청 · 재제출 → 재제출. 「완료」 서류 · 성적 확정 수강은 올리지 못함.
  * doc_* · pre1/pre2_status 는 서류 상태에서 다시 센다(RECOUNT_DOCS_SQL — 관리자 · 교강사와 같은 SQL).
- * DB 056: 성적증명서는 이수 과목 체크 · 구분(신법/구법)도 함께, 실습기관현황서는 세 파일이 모두 있어야 제출로 바뀐다.
+ * DB 056: 성적증명서는 이수 과목 체크 · 구분(신법/구법)도 함께.
  *   평가표(현장방문평가 · 실습평가, EVAL_LIST)는 학습자에게 보이지 않는다 — 목록 · 내려받기에서 늘 뺀다.
  * 잠금 순서 enrollments → practicum_records → practicum_docs → practicum_files → 댓글.
  */
 
 export interface PracticeFileRow {
   fileId: number;
-  /** 서류 이름 — 실습기관현황서에 딸린 두 파일 종류도 온다(practiceSlotsFor) */
+  /** 파일 종류 — 선정확인서는 서류 줄 이름과 다르다(practiceSlotsFor) */
   docType: string;
   fileName: string;
   fileSize: number;
@@ -127,12 +127,12 @@ export async function listMyPracticeEnrollments(memberId: number, classId: numbe
   }));
 }
 
-/** law-changed: 창을 연 뒤 관리자 · 교강사가 구분을 바꿈 / partial: 파일은 들어갔지만 실습기관현황서의 다른 파일이 아직 없어 제출로 바뀌지 않음 */
+/** law-changed: 창을 연 뒤 관리자 · 교강사가 구분을 바꿈 / partial: 파일은 들어갔지만 그 서류의 다른 파일이 아직 없어 제출로 바뀌지 않음 */
 export type UploadOutcome = "ok" | "partial" | "not-found" | "closed" | "confirmed" | "done" | "law-changed";
 
 /** 서류마다 함께 저장하는 것 (DB 056) */
 export interface UploadExtra {
-  /** 실습기관현황서의 파일 칸 종류 — 없으면 서류 파일 */
+  /** 파일 칸 종류 */
   slotType?: string;
   /** 성적증명서 — 이수한 과목 번호 전부(다시 넣음) */
   subjects?: number[];
@@ -156,7 +156,7 @@ export async function uploadPracticeFile(
   const doc = PRACTICE_ALL_DOCS.find((d) => d.dbName === docType);
   if (!doc) return "not-found";
   const slots = practiceSlotsFor(doc).map((x) => x.docType);
-  const slotType = extra.slotType ?? docType;
+  const slotType = extra.slotType ?? slots[0];
   if (!slots.includes(slotType)) return "not-found";
 
   const pool = await getPool();
@@ -180,7 +180,7 @@ export async function uploadPracticeFile(
     if (cur === "완료") return await rollback(tx, "done");
     const law = doc.id === "transcript" && en.practiceType === "사회복지" ? extra.law : undefined;
     if (law && (docSet[0]?.[0]?.law ?? "") !== law.was) return await rollback(tx, "law-changed");
-    // 파일이 여러 개인 서류(실습기관현황서)는 이 파일까지 넣어 모두 있을 때만 제출로 — 아직이면 상태 그대로
+    // 파일이 여러 개인 서류는 이 파일까지 넣어 모두 있을 때만 제출로 — 아직이면 상태 그대로
     const req = new sql.Request(tx).input("e", sql.Int, en.enrollmentId);
     const others = slots.filter((x) => x !== slotType);
     const list = others.map((x, i) => {

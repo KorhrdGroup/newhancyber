@@ -62,7 +62,7 @@ export default async function PracticeDocPopup({ params }: { params: Promise<{ c
   const rec = enrollment.docs[doc.dbName];
   const note = rec?.note ?? "";
   const forms = (await loadPracticeForms()).filter((f) => f.docType === doc.dbName);
-  // 파일 칸 — 실습기관현황서는 셋 (현황서 · 선정 확인서 · 지도자 자격증 사본)
+  // 파일 칸 (지금은 서류마다 하나)
   const files = enrollment.files;
   const slots = practiceSlotsFor(doc).map((s) => ({ ...s, file: files.find((f) => f.docType === s.docType) ?? null }));
   const social = enrollment.practiceType === "사회복지";
@@ -158,7 +158,6 @@ export default async function PracticeDocPopup({ params }: { params: Promise<{ c
             )}
             {doc.id === "agency" && (
               <ul className="pp-list">
-                <li>추가 제출 서류 2종: 사회복지현장실습기관 선정확인서 1부, 실습지도자 자격증 사본(주민등록 뒷번호 마스킹 처리)</li>
                 <li>제출 전 기재 항목을 다시 확인해 주세요. 오기재로 인한 책임은 학습자 본인에게 있습니다.</li>
               </ul>
             )}

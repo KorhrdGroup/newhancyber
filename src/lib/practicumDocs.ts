@@ -12,7 +12,11 @@
  *  「완료」로 저장할 때 점수(0~100) · 피드백을 꼭 넣는다. journal_status · journal_score 도 RECOUNT_DOCS_SQL 이 다시 센다.
  *  오프라인 출석 점수(offline_attend_score)는 평가회 출석에서 다시 센다(RECOUNT_ATTEND_SQL — 옛 praAttendRun).
  *
- *  DB 056: 성적증명서에는 이수 과목 체크 + 구분(신법/구법, 사회복지만), 실습기관현황서에는 파일 세 개(AGENCY_EXTRA_FILES),
+ *  2차 서류는 「실습기관 선정확인서」 하나 (솔비스 11/25 — 실습일정표를 없애고 실습기관현황서 창을 선정확인서로 바꿈, 파일도 선정확인서 하나).
+ *  서류 줄의 doc_type 은 옛 이름 「실습 기관 현황서」 그대로 두고(옛 078005), 파일 종류만 「실습 기관 선정 확인서」(옛 078006)를 쓴다.
+ *  예전에 낸 실습일정표 · 현황서 · 자격증 사본 파일은 DB 에 남아 있지만 화면에는 나오지 않는다(옛 사이트와 같음).
+ *
+ *  DB 056: 성적증명서에는 이수 과목 체크 + 구분(신법/구법, 사회복지만),
  *  현장방문평가 · 실습평가(EVAL_LIST)는 교강사 · 관리자가 점수 + 평가표 파일로 저장한다(학습자에게 안 보임).
  */
 
@@ -20,13 +24,12 @@ export const PRACTICUM_DOC_LIST = [
   { key: "transcript", docType: "성적증명서", label: "성적증명서", group: 1, column: "doc_transcript" },
   { key: "privacy", docType: "개인정보동의서", label: "개인정보활용동의서", group: 1, column: "doc_privacy" },
   { key: "profile", docType: "실습생 프로파일", label: "실습생 프로파일", group: 1, column: "doc_profile" },
-  { key: "schedule", docType: "실습 일정표", label: "실습일정표", group: 2, column: "doc_schedule" },
-  { key: "agency", docType: "실습 기관 현황서", label: "실습기관현황서", group: 2, column: "doc_agency" },
+  { key: "agency", docType: "실습 기관 현황서", label: "실습기관 선정확인서", group: 2, column: "doc_agency" },
 ] as const;
 
 /** 실습일지 — 사전 서류 묶음 밖(group 0 · doc_* 칸 없음). 점수 · 피드백이 붙는다 */
 export const JOURNAL_DOC = { key: "journal", docType: "실습일지", label: "실습일지", group: 0, column: null } as const;
-/** 서류 창이 다루는 모든 서류 (사전 서류 5 + 실습일지) */
+/** 서류 창이 다루는 모든 서류 (사전 서류 4 + 실습일지) */
 export const ALL_DOC_LIST = [...PRACTICUM_DOC_LIST, JOURNAL_DOC] as const;
 
 export type PracticumDocKey = (typeof ALL_DOC_LIST)[number]["key"];
@@ -35,14 +38,6 @@ export const docByKey = (key: string) => ALL_DOC_LIST.find((d) => d.key === key)
 export const docByType = (docType: string) => ALL_DOC_LIST.find((d) => d.docType === docType) ?? null;
 export const isJournal = (d: { key: string } | null | undefined) => d?.key === JOURNAL_DOC.key;
 
-/**
- * 실습기관현황서에 딸린 파일 (옛 078006 · 078007) — 서류 상태 줄은 「실습 기관 현황서」 하나.
- * 학습자는 세 파일이 모두 있어야 제출(재제출)로 바뀐다.
- */
-export const AGENCY_EXTRA_FILES = [
-  { key: "agencyConfirm", docType: "실습 기관 선정 확인서", label: "실습 기관 선정 확인서" },
-  { key: "supervisorLicense", docType: "실습 지도자 자격증 사본", label: "실습 지도자 자격증 사본" },
-] as const;
 export const isAgency = (d: { key: string } | null | undefined) => d?.key === "agency";
 export const isTranscript = (d: { key: string } | null | undefined) => d?.key === "transcript";
 export interface FileSlot {
@@ -50,11 +45,12 @@ export interface FileSlot {
   docType: string;
   label: string;
 }
-/** 그 서류 창에서 다루는 파일 칸 — 실습기관현황서만 셋, 나머지는 하나 */
+/** 그 서류 창에서 다루는 파일 칸 (첫 칸이 서류 파일) — 선정확인서는 서류 줄 이름과 파일 종류 이름이 다르다 */
 export const fileSlotsFor = (d: { key: string; docType: string; label: string }): FileSlot[] => [
-  { key: d.key, docType: d.docType, label: d.label },
-  ...(isAgency(d) ? AGENCY_EXTRA_FILES : []),
+  { key: d.key, docType: isAgency(d) ? "실습 기관 선정 확인서" : d.docType, label: d.label },
 ];
+/** 그 서류의 파일 종류 (practicum_files.doc_type) */
+export const mainFileType = (d: { key: string; docType: string; label: string }) => fileSlotsFor(d)[0].docType;
 
 /** 평가표 (옛 popPraVt 078009 · popPraEv 078010) — 점수 칸은 practicum_records 의 <column>_score */
 export const EVAL_LIST = [
@@ -141,9 +137,9 @@ export const DOC_COMMENT_MAX = 2000;
 export const DOC_FILE_EXTENSIONS = ["pdf", "jpg", "jpeg", "png", "hwp", "hwpx", "doc", "docx", "xls", "xlsx"] as const;
 /** 한 번에 보내는 파일 합계 — 서버 액션 한도(4.5MB) 안 */
 export const DOC_FILE_TOTAL_MAX = 4 * 1024 * 1024;
-/** zip 도 받는 서류 (옛 extChkWithZip — 성적증명서 · 실습생 프로파일 · 실습일정표 · 실습일지 · 평가표) */
+/** zip 도 받는 서류 (옛 extChkWithZip — 성적증명서 · 실습생 프로파일 · 실습일지 · 평가표) */
 export const ZIP_FILE_EXTENSIONS = [...DOC_FILE_EXTENSIONS, "zip"] as const;
-const ZIP_KEYS: readonly string[] = ["transcript", "profile", "schedule", "journal", "site", "eval"];
+const ZIP_KEYS: readonly string[] = ["transcript", "profile", "journal", "site", "eval"];
 export const acceptsZip = (d: { key: string } | null | undefined) => Boolean(d && ZIP_KEYS.includes(d.key));
 /** 그 서류에서 받는 확장자 · 고르기 칸 accept · 안내 글 */
 export const fileExtensionsFor = (d: { key: string } | null | undefined): readonly string[] =>
@@ -189,9 +185,9 @@ export const RECOUNT_DOCS_SQL = (e: string, setExtra = "") => {
       journal_status = n.journal_status, journal_score = n.journal_score${setExtra}
     FROM dbo.practicum_records p CROSS JOIN n
     WHERE p.enrollment_id = ${e}
-      AND EXISTS (SELECT p.doc_transcript, p.doc_privacy, p.doc_profile, p.doc_schedule, p.doc_agency, p.pre1_status, p.pre2_status,
+      AND EXISTS (SELECT p.doc_transcript, p.doc_privacy, p.doc_profile, p.doc_agency, p.pre1_status, p.pre2_status,
                          p.journal_status, p.journal_score
-                  EXCEPT SELECT n.doc_transcript, n.doc_privacy, n.doc_profile, n.doc_schedule, n.doc_agency, n.pre1_status, n.pre2_status,
+                  EXCEPT SELECT n.doc_transcript, n.doc_privacy, n.doc_profile, n.doc_agency, n.pre1_status, n.pre2_status,
                          n.journal_status, n.journal_score);`;
 };
 

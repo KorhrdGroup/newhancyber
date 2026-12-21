@@ -17,7 +17,7 @@ export interface PracticeDocRowView {
   state: PracticeDocState;
   /** 지금 쓰는 파일 — 없으면 null */
   file: { fileId: number; fileName: string; uploadedAt: string } | null;
-  /** 파일이 여러 개인 서류(실습기관현황서) — 낸 수 / 내야 할 수 */
+  /** 파일이 여러 개인 서류 — 낸 수 / 내야 할 수 */
   files: { have: number; need: number; /** 아직 제출이 아니고 파일이 모자람 */ short: boolean } | null;
   /** 서류 창에서 내는 서류 (이수 과목 체크 · 파일 세 개) — 표에서는 창을 여는 버튼 */
   inWindow: boolean;
