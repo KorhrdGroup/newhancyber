@@ -53,6 +53,8 @@ export default function CartContent({ data, syllabusNotice = false }: { data: Ca
   const couponOf = (item: CartItem) => (item.available ? applied.find((c) => c.classId === item.classId) : undefined);
   const couponTotal = payable.reduce((sum, item) => sum + (couponOf(item)?.discount ?? 0), 0);
   const finalTotal = totalFee - couponTotal;
+  // 강의계획서를 안 봐서 신청이 막혔을 때, 맨 위 안 본 과목의 강의계획서 버튼에 말풍선을 띄운다 (그 버튼을 누르면 안내와 함께 사라진다)
+  const tipId = payNotice === SYLLABUS_TEXT ? payable.find((i) => !syllabusRead(i))?.id : undefined;
   const selectedCount = checkedItems.length;
   const payCount = payable.length;
   const allChecked = items.length > 0 && selectedCount === items.length;
@@ -222,21 +224,29 @@ export default function CartContent({ data, syllabusNotice = false }: { data: Ca
                     <span className="ex-cart-links">
                       <button
                         type="button"
-                        className="ds-btn ds-btn--ghost ds-btn--sm"
+                        className="ds-btn ds-btn--secondary ds-btn--sm"
                         onClick={() => openPopup(sampleLectureHref(item.name, item.classId))}
                       >
                         샘플강의
                       </button>
-                      <button
-                        type="button"
-                        className={`ds-btn ds-btn--sm ${item.syllabusRead === undefined || !syllabusRead(item) ? "ds-btn--ghost" : "ds-btn--secondary"}`}
-                        disabled={!syllabusHref(item.classId)}
-                        aria-label={item.syllabusRead === undefined ? undefined : `${item.name} 강의계획서 ${syllabusRead(item) ? "(확인함)" : "(확인 전)"}`}
-                        onClick={() => openSyllabus(item)}
-                      >
-                        강의계획서
-                        {item.syllabusRead !== undefined && syllabusRead(item) && " 확인"}
-                      </button>
+                      {/* 열어 봐야 결제되는 버튼 — 평소에는 샘플강의와 같은 모양, 봤는지는 aria-label 이 알린다 */}
+                      <span className="ex-cart-tip-wrap">
+                        <button
+                          type="button"
+                          className="ds-btn ds-btn--sm ds-btn--secondary"
+                          disabled={!syllabusHref(item.classId)}
+                          aria-label={item.syllabusRead === undefined ? undefined : `${item.name} 강의계획서 ${syllabusRead(item) ? "(확인함)" : "(확인 전)"}`}
+                          onClick={() => openSyllabus(item)}
+                        >
+                          강의계획서
+                        </button>
+                        {/* 같은 안내를 결제 버튼 위 문구(role=alert)가 읽어 주므로 말풍선은 읽지 않게 */}
+                        {item.id === tipId && (
+                          <span className="ex-cart-tip" aria-hidden="true">
+                            강의계획서를 확인해 주세요
+                          </span>
+                        )}
+                      </span>
                     </span>
                     <span className="ex-order-price">
                       {(item.listPrice !== item.fee || couponOf(item)) && <del>{formatPrice(item.listPrice)}원</del>}

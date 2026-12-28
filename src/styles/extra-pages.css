@@ -91,6 +91,35 @@
 .ex-cart-check { flex-shrink: 0; }
 .ex-cart-float { display: none; }
 .ex-cart-links { display: flex; gap: var(--space-4); }
+/* 강의계획서를 안 봐서 신청이 막혔을 때 그 버튼 위에 뜨는 말풍선 */
+.ex-cart-tip-wrap { position: relative; display: inline-flex; }
+.ex-cart-tip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 2;
+  transform: translateX(-50%);
+  padding: var(--space-6) var(--space-12);
+  border-radius: var(--radius-6);
+  background: var(--color-bg-brand);
+  box-shadow: var(--shadow-md);
+  color: var(--color-text-inverse);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.ex-cart-tip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: 8px;
+  height: 8px;
+  background: inherit;
+  transform: translate(-50%, -50%) rotate(45deg);
+}
 .ex-pay-btn + .ex-pay-btn { margin-top: var(--space-8); }
 /* 좁은 화면(태블릿)에서는 과목 목록이 눌리지 않게 금액 상자를 아래로 */
 @media (max-width: 1080px) {
@@ -209,6 +238,9 @@
   .ex-cart .ex-order-name { font-size: 15px; }
   .ex-cart .ex-order-price { font-size: 15px; }
   .ex-cart .ex-cart-links { grid-column: 2 / -1; grid-row: 2; margin-left: calc(-1 * var(--space-12)); }
+  /* 버튼이 과목 이름 바로 아래라 말풍선을 위에 띄우면 이름을 가린다 — 버튼 아래로 */
+  .ex-cart .ex-cart-tip { top: calc(100% + 8px); bottom: auto; }
+  .ex-cart .ex-cart-tip::after { top: 0; }
   .ex-cart .ex-pay-side .ex-pay-btn,
   .ex-pay--float .ex-pay-side .ex-pay-btn,
   .ex-cart .ex-pay-side .ex-pay-error { display: none; }
