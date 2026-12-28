@@ -1,4 +1,5 @@
 import "server-only";
+import { feeTitle } from "@/lib/paymentTitle";
 import { getPool, sql } from "./client";
 
 /**
@@ -92,8 +93,7 @@ export async function readRefundForm(memberId: number, paymentId: number): Promi
     const note = inOpen ? "환불 신청 중" : itemStatus !== "결제 완료" ? itemStatus : null;
     return { ...l, refundable: note === null, note };
   });
-  const fallback = items.length ? `${items[0].name}${items.length > 1 ? ` 외 ${items.length - 1}과목` : ""}` : "(과목 없음)";
-  return { ...h, title: h.title?.trim() || fallback, lines: items };
+  return { ...h, title: h.title?.trim() || feeTitle(items.map((l) => l.semester)), lines: items };
 }
 
 export type RefundRequestResult = { ok: true; refundId: number } | { ok: false; reason: "notFound" | "notRefundable" };
@@ -184,7 +184,7 @@ export async function createRefundRequest(input: {
 export interface MemberRefundRow {
   refundId: number;
   paymentId: number;
-  /** 결제명 — 비어 있으면 「첫 과목 외 n과목」 */
+  /** 결제명 — 비어 있으면 「학기 수강료」 */
   title: string;
   /** 신청일 「2026.11.26」 */
   requestedAt: string;
@@ -203,20 +203,20 @@ export interface MemberRefundRow {
 /** 그 회원의 환불 (학습자 신청 · 관리자 직접 환불 모두) — 최근 신청 순. 마이페이지 환불 내역이 쓴다 */
 export async function listMemberRefunds(memberId: number): Promise<MemberRefundRow[]> {
   const pool = await getPool();
-  const r = await pool.request().input("m", sql.Int, memberId).query<Omit<MemberRefundRow, "title"> & { title: string | null; firstName: string | null; itemCount: number }>(`
+  const r = await pool.request().input("m", sql.Int, memberId).query<Omit<MemberRefundRow, "title"> & { title: string | null; semesters: string | null }>(`
     SELECT r.refund_id AS refundId, r.payment_id AS paymentId, p.title,
       REPLACE(CONVERT(CHAR(10), DATEADD(HOUR, 9, r.requested_at), 23), '-', '.') AS requestedAt,
       REPLACE(CONVERT(CHAR(10), DATEADD(HOUR, 9, r.completed_at), 23), '-', '.') AS completedAt,
       r.amount, r.status, CASE WHEN r.status = N'환불 반려' THEN r.reject_reason END AS rejectReason, r.requested_by AS requestedBy,
-      (SELECT TOP 1 co.name FROM dbo.payment_items i JOIN dbo.classes cl ON cl.class_id = i.class_id
-         JOIN dbo.courses co ON co.course_id = cl.course_id WHERE i.payment_id = p.payment_id AND i.changed_to_item_id IS NULL ORDER BY i.payment_item_id) AS firstName,
-      (SELECT COUNT(*) FROM dbo.payment_items i WHERE i.payment_id = p.payment_id AND i.changed_to_item_id IS NULL) AS itemCount
+      -- 과목 줄 순서대로의 학기 이름 (줄바꿈으로 이음 — 결제명이 비었을 때 「학기 수강료」를 만든다)
+      (SELECT STRING_AGG(s.name, CHAR(10)) WITHIN GROUP (ORDER BY i.payment_item_id) FROM dbo.payment_items i JOIN dbo.classes cl ON cl.class_id = i.class_id
+         JOIN dbo.semesters s ON s.semester_id = cl.semester_id WHERE i.payment_id = p.payment_id AND i.changed_to_item_id IS NULL) AS semesters
     FROM dbo.refunds r JOIN dbo.payments p ON p.payment_id = r.payment_id
     WHERE p.member_id = @m
     ORDER BY r.requested_at DESC, r.refund_id DESC`);
-  return r.recordset.map(({ title, firstName, itemCount, ...row }) => ({
+  return r.recordset.map(({ title, semesters, ...row }) => ({
     ...row,
-    title: title?.trim() || (firstName ? `${firstName}${itemCount > 1 ? ` 외 ${itemCount - 1}과목` : ""}` : "(과목 없음)"),
+    title: title?.trim() || feeTitle(semesters ? semesters.split("\n") : []),
   }));
 }
 

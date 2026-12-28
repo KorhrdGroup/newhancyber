@@ -1,4 +1,5 @@
 import "server-only";
+import { feeTitle } from "@/lib/paymentTitle";
 import { getPool, sql } from "./client";
 import { RESET_ENROLLMENT_GRADING_SQL, syncEnrollmentGradingSql } from "../gradingCriteria";
 import { ASSIGN_DIVISIONS_SQL } from "../classDivisions";
@@ -297,18 +298,22 @@ export async function readMemberPayment(memberId: number, paymentId: number): Pr
 export interface MemberPaymentRow {
   id: string;
   title: string;
-  courses: { title: string; price: number }[];
+  /** cancelled — 그 과목 줄만 결제 취소됨 (LMS 결제 상세에서 과목을 골라 취소) */
+  /** name — 학기 이름을 뺀 과목 이름 (결제 내역 목록의 「결제 과목」) */
+  courses: { title: string; name: string; price: number; cancelled?: boolean }[];
   method: string;
   account?: string;
   depositor?: string;
   /** 정가 합 */
   total: number;
-  /** 쿠폰 · 추가 할인 합 */
+  /** 과목 줄마다 정가 − 낸 돈의 합 — 쿠폰 · 추가 할인 + 장학 · 금액 수정으로 줄어든 돈 (LMS 결제 상세의 「할인」 + 「금액 조정」) */
   coupon: number;
   /** 결제 금액 */
   paid: number;
   /** 환불한 금액 */
   refunded: number;
+  /** 일부 과목만 결제 취소했을 때 그 과목들의 결제 금액 합 — 총 금액 − 할인 − 이 값 = 결제 금액. 모두 취소한 결제는 0 (결제 금액에 주문 금액이 남는다) */
+  cancelled: number;
   appliedAt: string;
   paidAt?: string;
   status: string;
@@ -322,7 +327,6 @@ interface HeadRow {
   vbankAccount: string | null;
   depositor: string | null;
   totalAmount: number;
-  discount: number;
   paidAmount: number;
   refundedAmount: number;
   appliedAt: string;
@@ -336,6 +340,11 @@ interface ItemRow {
   semester: string;
   /** 정가 — 결제 상세 · 영수증은 과목 줄(정가) 합 = 총 금액, 그 아래 할인 · 결제 금액 */
   listPrice: number;
+  cancelled: boolean;
+  /** 그 과목에 낸 돈 (정가 − 할인) */
+  paid: number;
+  /** 정가 − 낸 돈 — 장학 · 금액 수정으로 줄어든 돈은 할인 칸에 안 적혀서 금액으로 센다 */
+  discount: number;
 }
 
 const DOT_DATE = (col: string) => `REPLACE(CONVERT(CHAR(10), DATEADD(HOUR, 9, ${col}), 23), '-', '.')`;
@@ -347,7 +356,7 @@ async function readMemberPaymentRows(memberId: number, paymentId: number | null)
   const [heads, items] = await Promise.all([
     req().query<HeadRow>(`
       SELECT p.payment_id AS paymentId, p.title, p.method, p.vbank_bank AS vbankBank, p.vbank_account AS vbankAccount, p.depositor,
-        ISNULL(p.total_amount, 0) AS totalAmount, p.coupon_discount + p.extra_discount AS discount,
+        ISNULL(p.total_amount, 0) AS totalAmount,
         ISNULL(p.paid_amount, 0) AS paidAmount, p.refunded_amount AS refundedAmount,
         ${DOT_DATE("p.applied_at")} AS appliedAt, ${DOT_DATE("p.paid_at")} AS paidAt, p.status
       FROM dbo.payments p
@@ -357,7 +366,9 @@ async function readMemberPaymentRows(memberId: number, paymentId: number | null)
       SELECT i.payment_id AS paymentId,
         co.name + CASE WHEN (SELECT COUNT(*) FROM dbo.classes x WHERE x.semester_id = cl.semester_id AND x.course_id = cl.course_id AND x.is_active = 1) > 1
                        THEN N' ' + CAST(cl.class_no AS NVARCHAR(5)) + N'반' ELSE N'' END AS name,
-        s.name AS semester, i.list_price AS listPrice
+        s.name AS semester, i.list_price AS listPrice,
+        CAST(CASE WHEN i.status = N'결제 취소' THEN 1 ELSE 0 END AS BIT) AS cancelled, ISNULL(i.paid_amount, i.price) AS paid,
+        ISNULL(i.list_price - ISNULL(i.paid_amount, i.price), 0) AS discount
       FROM dbo.payment_items i
       JOIN dbo.payments p ON p.payment_id = i.payment_id
       JOIN dbo.classes cl ON cl.class_id = i.class_id
@@ -371,19 +382,19 @@ async function readMemberPaymentRows(memberId: number, paymentId: number | null)
   for (const it of items.recordset) byPayment.set(it.paymentId, [...(byPayment.get(it.paymentId) ?? []), it]);
   return heads.recordset.map((h) => {
     const lines = byPayment.get(h.paymentId) ?? [];
-    // 결제명 — 비어 있으면 LMS 와 같이 「첫 과목 외 n과목」
-    const fallback = lines.length ? `${lines[0].name}${lines.length > 1 ? ` 외 ${lines.length - 1}과목` : ""}` : "(과목 없음)";
     return {
       id: String(h.paymentId),
-      title: h.title?.trim() || fallback,
-      courses: lines.map((l) => ({ title: `[${l.semester}] ${l.name}`, price: l.listPrice })),
+      // 결제명 — 비어 있으면 「학기 수강료」
+      title: h.title?.trim() || feeTitle(lines.map((l) => l.semester)),
+      courses: lines.map((l) => ({ title: `[${l.semester}] ${l.name}`, name: l.name, price: l.listPrice, cancelled: l.cancelled })),
       method: h.method,
       account: h.vbankBank && h.vbankAccount ? `${h.vbankBank} ${h.vbankAccount}` : undefined,
       depositor: h.depositor ?? undefined,
       total: h.totalAmount,
-      coupon: h.discount,
+      coupon: lines.reduce((sum, l) => sum + l.discount, 0),
       paid: h.paidAmount,
       refunded: h.refundedAmount,
+      cancelled: h.status === "결제 취소" ? 0 : lines.reduce((sum, l) => sum + (l.cancelled ? l.paid : 0), 0),
       appliedAt: h.appliedAt,
       paidAt: h.paidAt ?? undefined,
       status: h.status,

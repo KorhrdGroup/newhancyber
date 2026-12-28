@@ -1,4 +1,5 @@
 import "server-only";
+import { feeTitle } from "@/lib/paymentTitle";
 import { getPool, sql } from "./client";
 
 /**
@@ -74,8 +75,7 @@ export async function readScholarshipForm(memberId: number, paymentId: number): 
       : !items.some((l) => l.eligible)
         ? "장학을 신청할 수 있는 과목이 없어요."
         : null;
-  const fallback = items.length ? `${items[0].name}${items.length > 1 ? ` 외 ${items.length - 1}과목` : ""}` : "(과목 없음)";
-  return { paymentId: h.paymentId, title: h.title?.trim() || fallback, paymentStatus: h.status, canApply: blockedReason === null, blockedReason, lines: items };
+  return { paymentId: h.paymentId, title: h.title?.trim() || feeTitle(items.map((l) => l.semester)), paymentStatus: h.status, canApply: blockedReason === null, blockedReason, lines: items };
 }
 
 export interface ScholarshipFileInput {

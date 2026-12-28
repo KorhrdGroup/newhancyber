@@ -35,7 +35,7 @@ const PAY_STATUSES = ["입금 대기", "결제 완료", "결제 취소", "환불
  */
 export default async function PaymentsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const status = paramOf((await searchParams).status);
-  let list: { id: string; title: string; courses: { title: string }[]; method: string; paid: number; paidAt?: string; status: string }[];
+  let list: { id: string; title: string; courses: { title: string; name?: string }[]; method: string; paid: number; paidAt?: string; status: string; cancelled?: number }[];
   if (isDbConfigured()) {
     const member = await getCurrentMember();
     if (!member) redirect(`/member/login?next=${encodeURIComponent("/my-page/payments")}`);
@@ -70,18 +70,23 @@ export default async function PaymentsPage({ searchParams }: { searchParams: Pro
           <tbody>
             {list.map((p) => (
               <tr key={p.id}>
-                <td className="ds-table-stack-head is-left">{p.title}</td>
-                <td data-label="결제일">{p.paidAt ?? "-"}</td>
-                <td data-label="결제 과목">
-                  {p.courses[0]?.title ?? "-"}
+                <td className="ds-table-stack-head is-left is-words">{p.title}</td>
+                <td data-label="결제일" className="is-nowrap">{p.paidAt ?? "-"}</td>
+                <td data-label="결제 과목" className="is-words">
+                  {p.courses[0] ? (p.courses[0].name ?? p.courses[0].title) : "-"}
                   {p.courses.length > 1 && ` 외 ${p.courses.length - 1}과목`}
                 </td>
-                <td data-label="결제 수단">{p.method}</td>
-                <td data-label="결제 금액">{formatWon(p.paid)}</td>
-                <td data-label="상태">
-                  <span className={`ds-badge ${statusBadge[p.status] ?? "ds-badge--neutral"}`}>{p.status}</span>
+                <td data-label="결제 수단" className="is-nowrap">{p.method}</td>
+                <td data-label="결제 금액" className="is-nowrap">{formatWon(p.paid)}</td>
+                <td data-label="상태" className="is-nowrap">
+                  {/* 배지 둘을 한 덩어리로 — 휴대폰 카드 모양에서 양 끝으로 벌어지지 않게 */}
+                  <span>
+                    <span className={`ds-badge ${statusBadge[p.status] ?? "ds-badge--neutral"}`}>{p.status}</span>{" "}
+                    {/* 과목 일부만 결제 취소한 결제 — 결제 상태는 그대로라 따로 알린다 (어느 과목인지는 결제 상세) */}
+                    {(p.cancelled ?? 0) > 0 && <span className="ds-badge ds-badge--neutral">일부 취소</span>}
+                  </span>
                 </td>
-                <td data-label="보기">
+                <td data-label="보기" className="is-nowrap">
                   <PopupButton href={`/popup/payment/${p.id}`}>결제 상세</PopupButton>
                 </td>
               </tr>

@@ -26,7 +26,7 @@ export default async function PaymentPopup({ params }: { params: Promise<{ payme
     if (!found) notFound();
     p = found;
   } else {
-    p = { ...getPayment(paymentId), refunded: 0 };
+    p = { ...getPayment(paymentId), refunded: 0, cancelled: 0 };
   }
 
   return (
@@ -120,7 +120,9 @@ export default async function PaymentPopup({ params }: { params: Promise<{ payme
           <tbody>
             {p.courses.map((c, i) => (
               <tr key={`${i}-${c.title}`}>
-                <td className="is-left">{c.title}</td>
+                <td className="is-left">
+                  {c.title} {c.cancelled && <Badge>결제 취소</Badge>}
+                </td>
                 <td>{formatWon(c.price)}</td>
               </tr>
             ))}
@@ -132,6 +134,12 @@ export default async function PaymentPopup({ params }: { params: Promise<{ payme
               <td className="is-left">{isDb ? "할인" : "쿠폰 할인"}</td>
               <td className="ds-text-danger">- {formatWon(p.coupon)}</td>
             </tr>
+            {p.cancelled > 0 && (
+              <tr>
+                <td className="is-left">결제 취소</td>
+                <td className="ds-text-danger">- {formatWon(p.cancelled)}</td>
+              </tr>
+            )}
             <tr>
               <td className="is-left">
                 <strong>결제 금액</strong>
