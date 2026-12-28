@@ -188,7 +188,7 @@ export type PaymentStatus = "결제 완료" | "입금 대기" | "환불 신청" 
 export interface Payment {
   id: string;
   title: string;
-  courses: { title: string; price: number }[];
+  courses: { title: string; price: number; cancelled?: boolean }[];
   method: string;
   account?: string;
   depositor?: string;

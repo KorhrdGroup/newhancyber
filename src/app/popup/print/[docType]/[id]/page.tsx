@@ -150,7 +150,7 @@ function todayKstLong(): string {
  */
 async function loadReceipt(id: string) {
   if (!isDbConfigured()) {
-    return { p: getPayment(id), receiver: sampleLearner.name, org: SAMPLE_ORG, issuedOn: issueDate };
+    return { p: { ...getPayment(id), cancelled: 0 }, receiver: sampleLearner.name, org: SAMPLE_ORG, issuedOn: issueDate };
   }
   const paymentId = Number(id);
   if (!Number.isSafeInteger(paymentId) || paymentId <= 0) notFound();
@@ -458,7 +458,10 @@ export default async function PrintPopup({ params }: { params: Promise<{ docType
           <tbody>
             {p.courses.map((c, i) => (
               <tr key={`${i}-${c.title}`}>
-                <td>{c.title}</td>
+                <td>
+                  {c.title}
+                  {c.cancelled && " (결제 취소)"}
+                </td>
                 <td>{formatWon(c.price)}</td>
               </tr>
             ))}
@@ -467,6 +470,12 @@ export default async function PrintPopup({ params }: { params: Promise<{ docType
               <td>할인</td>
               <td>- {formatWon(p.coupon)}</td>
             </tr>
+            {p.cancelled > 0 && (
+              <tr>
+                <td>결제 취소</td>
+                <td>- {formatWon(p.cancelled)}</td>
+              </tr>
+            )}
           </tbody>
           {/* 합계와 맺음말은 함께 넘어간다 — 이름만 있는 장이 생기지 않게 */}
           <tbody className="doc-last">

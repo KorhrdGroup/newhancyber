@@ -74,6 +74,9 @@
 }
 .ds-table th.is-left,
 .ds-table td.is-left { text-align: left; }
+/* 짧은 값(날짜 · 금액 · 상태 · 버튼)은 한 줄로, 긴 이름은 낱말 사이에서만 줄을 바꾼다 — 글자 하나만 다음 줄로 떨어지지 않게 */
+.ds-table td.is-nowrap { white-space: nowrap; }
+.ds-table td.is-words { word-break: keep-all; }
 .ds-table tr.is-current td { background: var(--color-bg-brand-subtle); }
 /* Link 칸: 눌러서 상세로 가는 이름·제목 */
 .ds-table-link { color: var(--color-text-brand); text-decoration: none; }
